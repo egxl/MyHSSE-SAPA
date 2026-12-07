@@ -26,8 +26,17 @@ function publicAppeal(appeal: typeof schema.appeals.$inferSelect, now: Date) {
   };
 }
 
+async function escalateExpiredAppeals(db: ReturnType<typeof createD1>, now: Date) {
+  await db.update(schema.appeals).set({ hsseDecision: "escalated" }).where(and(
+    eq(schema.appeals.hsseDecision, "pending"),
+    sql`julianday(${schema.appeals.deadlineAt}) < julianday(${now.toISOString()})`,
+  ));
+}
+
 sanctionRoutes.get("/my", requireAuth(), async (c) => {
   const db = createD1(c.env.DB);
+  const now = new Date();
+  await escalateExpiredAppeals(db, now);
   const rows = await db
     .select({
       sanction: schema.sanctions,
@@ -47,7 +56,6 @@ sanctionRoutes.get("/my", requireAuth(), async (c) => {
     .where(eq(schema.sanctions.userId, c.get("user").id))
     .orderBy(desc(schema.reports.validatedAt));
 
-  const now = new Date();
   return c.json({
     sanctions: rows.map(({ sanction, report, appeal }) => ({
       ...sanction,
@@ -108,10 +116,7 @@ sanctionRoutes.post("/:id/appeal", requireAuth(), async (c) => {
 sanctionRoutes.get("/appeals", requireAppealReviewer, async (c) => {
   const db = createD1(c.env.DB);
   const now = new Date();
-  await db.update(schema.appeals).set({ hsseDecision: "escalated" }).where(and(
-    eq(schema.appeals.hsseDecision, "pending"),
-    sql`julianday(${schema.appeals.deadlineAt}) < julianday(${now.toISOString()})`,
-  ));
+  await escalateExpiredAppeals(db, now);
   const rows = await db.select({ appeal: schema.appeals, sanction: schema.sanctions })
     .from(schema.appeals)
     .innerJoin(schema.sanctions, eq(schema.sanctions.id, schema.appeals.sanctionId))
@@ -132,6 +137,11 @@ sanctionRoutes.get("/appeals/:id/photo", requireAppealReviewer, async (c) => {
 });
 
 sanctionRoutes.post("/appeals/:id/decide", requireAppealReviewer, async (c) => {
+  const database = c.env.DB;
+  const db = createD1(database);
+  const now = new Date();
+  await escalateExpiredAppeals(db, now);
+
   const { decision: input } = await readBody(c);
   const parsed = AppealDecisionSchema.safeParse(input);
   const isHsse = c.get("user").role === "hsse";
@@ -140,19 +150,13 @@ sanctionRoutes.post("/appeals/:id/decide", requireAppealReviewer, async (c) => {
   }
 
   const decision = parsed.data;
-  const database = c.env.DB;
-  const db = createD1(database);
   const id = c.req.param("id");
   const appeal = await db.select().from(schema.appeals).where(eq(schema.appeals.id, id)).get();
   if (!appeal) return c.json({ error: "APPEAL_NOT_FOUND" }, 404);
 
-  const now = new Date();
   const decidedAt = now.toISOString();
-  if (isHsse && appeal.hsseDecision === "pending" && isAppealSlaExpired(appeal.deadlineAt, now)) {
-    const result = await database.prepare(
-      "UPDATE appeals SET hsse_decision = 'escalated' WHERE id = ? AND hsse_decision = 'pending'",
-    ).bind(id).run();
-    if (!result.meta.changes) return c.json({ error: "ALREADY_DECIDED" }, 409);
+  if (isHsse && appeal.hsseDecision === "escalated" && appeal.scDecision === "pending" &&
+      isAppealSlaExpired(appeal.deadlineAt, now)) {
     return c.json({ error: "SLA_EXPIRED_ESCALATED" }, 409);
   }
 

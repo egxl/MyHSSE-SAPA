@@ -9,7 +9,7 @@ import {
   type CalibrationConfig,
   type ReportCategory,
 } from "@sapa/shared";
-import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createD1, schema } from "../db";
 import { requireAuth, type AuthEnv } from "../middleware/auth";
@@ -645,6 +645,7 @@ reportRoutes.post("/:id/validate", requireAuth(["hsse"]), async (c) => {
       .innerJoin(schema.reports, eq(schema.reports.id, schema.sanctions.reportId))
       .where(and(
         eq(schema.sanctions.userId, effectiveTargetUserId),
+        ne(schema.sanctions.status, "revoked"),
         gte(schema.reports.validatedAt, new Date(now.getTime() - 90 * DAY_MS).toISOString()),
       ));
     const severity = sanctionSeverity ?? "light";

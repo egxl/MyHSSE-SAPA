@@ -13,7 +13,7 @@ import {
   Wind,
 } from "lucide-react";
 import type { AccessStatus } from "@sapa/shared";
-import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useCurrentUser } from "../lib/api";
+import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useCurrentUser, type WeatherInfoK3Response } from "../lib/api";
 import { AppleButton, GlassCard, StatusPill } from "../ui/primitives";
 
 interface QuizQuestion {
@@ -24,27 +24,6 @@ interface QuizQuestion {
   explanation?: string;
 }
 
-interface WeatherSnapshot {
-  id: string;
-  source: string;
-  windKnots: number;
-  gustKnots: number;
-  windDir: string;
-  condition: string;
-  waveMeters: number;
-  visibilityKm: number;
-  fetchedAt: string;
-}
-
-interface WeatherNote {
-  id: string;
-  templateKey: string;
-  meaningText: string;
-  precautions: string[];
-  quizQuestion: QuizQuestion | null;
-  publishedAt: string | null;
-}
-
 interface InductionModule {
   id: string;
   title: string;
@@ -52,7 +31,6 @@ interface InductionModule {
   durationSec: number;
   sourceClusterNote: string | null;
   scheduledForDate: string | null;
-  quiz: QuizQuestion[];
 }
 
 interface InductionStatusResponse {
@@ -69,11 +47,9 @@ interface InductionStatusResponse {
     aiOutcome: string;
     gateDecision: string | null;
   } | null;
-  weather: {
-    snapshot: WeatherSnapshot | null;
-    notes: WeatherNote[];
-  };
+  weather: Pick<WeatherInfoK3Response, "snapshot" | "activeNote">;
   activeModules: InductionModule[];
+  f2bQuiz: QuizQuestion[];
 }
 
 interface F2bCompleteResponse {
@@ -85,21 +61,6 @@ interface F2bCompleteResponse {
 }
 
 const FALLBACK_SIM_DURATION_SEC = 5;
-
-function isNonCalmWeather(snapshot: WeatherSnapshot | null, notes: WeatherNote[]): boolean {
-  if (snapshot) {
-    if (
-      snapshot.windKnots >= 15 ||
-      snapshot.gustKnots >= 20 ||
-      snapshot.waveMeters >= 1.0 ||
-      snapshot.visibilityKm < 5 ||
-      !/cerah|berawan/i.test(snapshot.condition)
-    ) {
-      return true;
-    }
-  }
-  return notes.some((n) => n.templateKey !== "general_fallback");
-}
 
 /**
  * Screen 4 (F2b): Dark BMKG weather card + amber CATATAN CUACA K3, unskippable induction video,
@@ -174,7 +135,11 @@ export function F2bBriefingQuizPage() {
       });
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.code === "QUIZ_FAILED") {
+      if (!(err instanceof ApiError)) return;
+      if (err.code === "QUIZ_FAILED" || err.code === "INVALID_INPUT") {
+        void statusQuery.refetch();
+      }
+      if (err.code === "QUIZ_FAILED") {
         setQuizFeedback("Masih ada jawaban yang kurang tepat. Periksa penjelasan lalu coba lagi.");
       }
     },
@@ -260,15 +225,10 @@ export function F2bBriefingQuizPage() {
   }
 
   const snapshot = data?.weather.snapshot ?? null;
-  const weatherNotes = data?.weather.notes ?? [];
-  const showAmberWeather = isNonCalmWeather(snapshot, weatherNotes);
-  const advisoryNote =
-    weatherNotes.find((n) => n.templateKey !== "general_fallback") ??
-    weatherNotes[0] ??
-    null;
+  const advisoryNote = data?.weather.activeNote ?? null;
 
   const activeModule = data?.activeModules[0] ?? null;
-  const quiz = activeModule?.quiz ?? [];
+  const quiz = data?.f2bQuiz ?? [];
 
   const handleSelectOption = (questionId: string, optionIndex: number) => {
     setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
@@ -371,7 +331,7 @@ export function F2bBriefingQuizPage() {
           </div>
         ) : null}
 
-        {showAmberWeather && advisoryNote ? (
+        {advisoryNote ? (
           <div
             className="mt-3 rounded-xl p-3"
             style={{

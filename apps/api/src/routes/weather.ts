@@ -66,6 +66,28 @@ async function fetchSnapshot(
   }
 }
 
+export async function getActiveWeatherNote(db: ReturnType<typeof createD1>, now: Date) {
+  const note = await db.select().from(weatherNotes).where(and(
+    eq(weatherNotes.isDraft, false), isNotNull(weatherNotes.publishedAt),
+    or(
+      eq(weatherNotes.templateKey, "general_fallback"),
+      between(weatherNotes.publishedAt, startOfJakartaDay(now), now.toISOString()),
+    ),
+  )).orderBy(sql`case when ${weatherNotes.templateKey} = 'general_fallback' then 1 else 0 end`,
+    desc(weatherNotes.publishedAt), desc(weatherNotes.id)).get();
+  return note ? presentNote(note) : null;
+}
+
+export async function getCurrentWeather(db: ReturnType<typeof createD1>, url: string | undefined, now: Date) {
+  const [snapshot, activeNote] = await Promise.all([
+    fetchSnapshot(url, now.toISOString()).then(async (live) =>
+      live ?? await db.select().from(weatherSnapshots).orderBy(desc(weatherSnapshots.fetchedAt)).get() ?? null,
+    ),
+    getActiveWeatherNote(db, now),
+  ]);
+  return { snapshot, activeNote, isGeneralFallback: !activeNote || activeNote.templateKey === "general_fallback" };
+}
+
 export const weatherRoutes = new Hono<AuthEnv>();
 
 weatherRoutes.get("/info-k3", requireAuth(), async (c) => {
@@ -75,19 +97,9 @@ weatherRoutes.get("/info-k3", requireAuth(), async (c) => {
   const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
   const thirtyDaysAgo = cutoff(30);
 
-  const [snapshot, calibration, note, violations7d, incidentCounts, reportCounts, zoneRows] = await Promise.all([
-    fetchSnapshot(c.env.BMKG_FORECAST_URL, nowIso).then(async (live) =>
-      live ?? await db.select().from(weatherSnapshots).orderBy(desc(weatherSnapshots.fetchedAt)).get() ?? null,
-    ),
+  const [weather, calibration, violations7d, incidentCounts, reportCounts, zoneRows] = await Promise.all([
+    getCurrentWeather(db, c.env.BMKG_FORECAST_URL, now),
     loadCalibration(db),
-    db.select().from(weatherNotes).where(and(
-      eq(weatherNotes.isDraft, false), isNotNull(weatherNotes.publishedAt),
-      or(
-        eq(weatherNotes.templateKey, "general_fallback"),
-        between(weatherNotes.publishedAt, startOfJakartaDay(now), nowIso),
-      ),
-    )).orderBy(sql`case when ${weatherNotes.templateKey} = 'general_fallback' then 1 else 0 end`,
-      desc(weatherNotes.publishedAt), desc(weatherNotes.id)).get(),
     db.select({
       id: reports.id, zoneId: reports.zoneId, zoneName: zones.name,
       category: reports.category, incidentTime: reports.incidentTime,
@@ -128,12 +140,10 @@ weatherRoutes.get("/info-k3", requireAuth(), async (c) => {
     );
 
   return c.json({
-    snapshot,
-    suggestedTemplate: snapshot
-      ? selectWeatherTemplate(snapshot, calibration.gustKnotsAlert)
+    ...weather,
+    suggestedTemplate: weather.snapshot
+      ? selectWeatherTemplate(weather.snapshot, calibration.gustKnotsAlert)
       : "general_fallback",
-    activeNote: note ? presentNote(note) : null,
-    isGeneralFallback: !note || note.templateKey === "general_fallback",
     violations7d,
     dangerZones,
   });

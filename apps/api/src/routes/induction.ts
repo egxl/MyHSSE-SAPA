@@ -11,6 +11,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createD1, schema } from "../db";
 import { requireAuth, toPublicUser, type AuthEnv } from "../middleware/auth";
+import { getActiveWeatherNote, getCurrentWeather } from "./weather";
 
 interface QuizQuestion {
   id: string;
@@ -18,6 +19,30 @@ interface QuizQuestion {
   options: string[];
   correctIndex: number;
   explanation?: string;
+}
+
+function buildF2bQuiz(quiz: QuizQuestion[], note: Awaited<ReturnType<typeof getActiveWeatherNote>>): QuizQuestion[] {
+  const question = note?.quizQuestion;
+  if (!quiz.length || !note || !question || typeof question !== "object") return quiz;
+
+  const { id, prompt, question: legacyPrompt, options, correctIndex, answerIndex, explanation } =
+    question as Record<string, unknown>;
+  const text = prompt ?? legacyPrompt;
+  const answer = correctIndex ?? answerIndex;
+  if (typeof text !== "string" || !text.trim() || !Array.isArray(options) || options.length < 2 ||
+      !options.every((option) => typeof option === "string" && option.trim()) ||
+      typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer >= options.length) {
+    return quiz;
+  }
+
+  const weatherQuestion: QuizQuestion = {
+    id: typeof id === "string" && id.length > 0 && !quiz.some((item) => item.id === id) ? id : `weather-${note.id}`,
+    question: text,
+    options,
+    correctIndex: answer,
+    explanation: typeof explanation === "string" ? explanation : undefined,
+  };
+  return [...(quiz.length >= 3 ? quiz.slice(0, -1) : quiz), weatherQuestion];
 }
 
 const MAX_PHOTO_DATA_URL_BYTES = 100 * 1024; // 50 KB target with base64/header headroom
@@ -263,21 +288,23 @@ inductionRoutes.get("/status", requireAuth(), async (c) => {
     latestPpeCheck = check ?? null;
   }
 
-  const [latestSnapshot, publishedNotes, activeModules] = await Promise.all([
-    db
-      .select()
-      .from(schema.weatherSnapshots)
-      .orderBy(desc(schema.weatherSnapshots.fetchedAt))
-      .get(),
-    db
-      .select()
-      .from(schema.weatherNotes)
-      .where(eq(schema.weatherNotes.isDraft, false)),
+  const [weather, activeModules] = await Promise.all([
+    getCurrentWeather(db, c.env.BMKG_FORECAST_URL, new Date()),
     db
       .select()
       .from(schema.inductionModules)
-      .where(eq(schema.inductionModules.status, "active")),
+      .where(eq(schema.inductionModules.status, "active"))
+      .orderBy(schema.inductionModules.id),
   ]);
+  const modules = activeModules.map((m) => ({
+    id: m.id,
+    title: m.title,
+    videoUrl: m.videoUrl,
+    durationSec: m.durationSec,
+    sourceClusterNote: m.sourceClusterNote,
+    scheduledForDate: m.scheduledForDate,
+    quiz: safeParseJson<QuizQuestion[]>(m.quizJson, []),
+  }));
 
   return c.json({
     accessStatus: user.accessStatus,
@@ -286,25 +313,11 @@ inductionRoutes.get("/status", requireAuth(), async (c) => {
     session: currentSession,
     latestPpeCheck,
     weather: {
-      snapshot: latestSnapshot ?? null,
-      notes: publishedNotes.map((n) => ({
-        id: n.id,
-        templateKey: n.templateKey,
-        meaningText: n.meaningText,
-        precautions: safeParseJson<string[]>(n.precautionsJson, []),
-        quizQuestion: safeParseJson<QuizQuestion | null>(n.quizQuestionJson, null),
-        publishedAt: n.publishedAt,
-      })),
+      ...weather,
+      notes: weather.activeNote ? [weather.activeNote] : [],
     },
-    activeModules: activeModules.map((m) => ({
-      id: m.id,
-      title: m.title,
-      videoUrl: m.videoUrl,
-      durationSec: m.durationSec,
-      sourceClusterNote: m.sourceClusterNote,
-      scheduledForDate: m.scheduledForDate,
-      quiz: safeParseJson<QuizQuestion[]>(m.quizJson, []),
-    })),
+    activeModules: modules,
+    f2bQuiz: buildF2bQuiz(modules[0]?.quiz ?? [], weather.activeNote),
   });
 });
 
@@ -494,13 +507,15 @@ inductionRoutes.post("/f2b/complete", requireAuth(), async (c) => {
     }
   }
 
-  const activeModule = await db
-    .select()
-    .from(schema.inductionModules)
-    .where(eq(schema.inductionModules.status, "active"))
-    .get();
-
-  const quiz = safeParseJson<QuizQuestion[]>(activeModule?.quizJson ?? null, []);
+  const now = new Date();
+  const [activeModule, activeNote] = await Promise.all([
+    db.select().from(schema.inductionModules)
+      .where(eq(schema.inductionModules.status, "active"))
+      .orderBy(schema.inductionModules.id)
+      .get(),
+    getActiveWeatherNote(db, now),
+  ]);
+  const quiz = buildF2bQuiz(safeParseJson<QuizQuestion[]>(activeModule?.quizJson ?? null, []), activeNote);
   if (quiz.length === 0) {
     return c.json({ error: "NO_ACTIVE_MODULE" }, 500);
   }
@@ -548,7 +563,6 @@ inductionRoutes.post("/f2b/complete", requireAuth(), async (c) => {
 
   const calibration = await loadCalibration(db);
   const pointsAwarded = calibration.induction;
-  const now = new Date();
   const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
   const pointLedgerId = crypto.randomUUID();

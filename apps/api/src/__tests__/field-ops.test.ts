@@ -110,7 +110,7 @@ describe("Slice 2 Task 2: F3 Operating Zone API (/api/zones)", () => {
           sessionId: ppeBody.sessionId,
           weatherBriefingAck: true,
           videoCompleted: true,
-          quizAnswers: [1, 1, 0],
+          quizAnswers: [1, 1, 1],
         }),
       },
       baseEnv,

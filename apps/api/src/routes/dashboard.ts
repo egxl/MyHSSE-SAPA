@@ -165,9 +165,15 @@ dashboardRoutes.get("/overview", requireAuth(["gate", "hsse", "safety_committee"
 
 dashboardRoutes.post("/induction-modules/:id/approve", requireAuth(["hsse"]), async (c) => {
   const db = createD1(c.env.DB);
+  const id = c.req.param("id");
   const module = await db.update(inductionModules).set({ status: "approved" })
-    .where(eq(inductionModules.id, c.req.param("id")))
+    .where(and(eq(inductionModules.id, id), eq(inductionModules.status, "draft")))
     .returning().get();
-  if (!module) return c.json({ error: "MODULE_NOT_FOUND" }, 404);
-  return c.json({ module });
+  if (module) return c.json({ module });
+
+  const existing = await db.select({ id: inductionModules.id }).from(inductionModules)
+    .where(eq(inductionModules.id, id)).get();
+  return existing
+    ? c.json({ error: "MODULE_NOT_DRAFT" }, 409)
+    : c.json({ error: "MODULE_NOT_FOUND" }, 404);
 });

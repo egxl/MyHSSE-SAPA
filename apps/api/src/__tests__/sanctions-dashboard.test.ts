@@ -123,6 +123,14 @@ describe("Sanctions and appeals", () => {
   const calibrationPath = "/api/config/calibration";
   const approvePath = (id: string) => `/api/dashboard/induction-modules/${id}/approve`;
 
+  it("preserves an active induction module when HSSE tries to approve it", async () => {
+    const response = await call(approvePath("mod-active-01"), await login("HSSE-01"), {});
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "MODULE_NOT_DRAFT" });
+    expect(await db.select().from(schema.inductionModules)
+      .where(eq(schema.inductionModules.id, "mod-active-01")).get()).toMatchObject({ status: "active" });
+  });
+
   it("counts current workers, today's PPE and induction results, and unresolved safety items", async () => {
     const now = new Date().toISOString();
     const yesterday = new Date(Date.now() - day).toISOString();
@@ -347,6 +355,36 @@ describe("Sanctions and appeals", () => {
     expect(await readRestorations()).toMatchObject([{ userId: workerId, sourceId: "late", delta: 50 }]);
   });
 
+  it("escalates overdue pending appeals when a worker loads their sanctions", async () => {
+    await insertAppeal("worker-overdue", new Date(Date.now() - hour).toISOString());
+    await insertAppeal("worker-open", new Date(Date.now() + hour).toISOString());
+
+    const response = await call("/api/sanctions/my", await login("MH-27-05104"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sanctions: expect.arrayContaining([
+        expect.objectContaining({ id: "worker-overdue", appeal: expect.objectContaining({
+          hsseDecision: "escalated", scDecision: "pending", isOverdue: true,
+        }) }),
+        expect.objectContaining({ id: "worker-open", appeal: expect.objectContaining({
+          hsseDecision: "pending", isOverdue: false,
+        }) }),
+      ]),
+    });
+    expect(await readAppeal("worker-overdue")).toMatchObject({ hsseDecision: "escalated" });
+  });
+
+  it("allows a direct Safety Committee decision on an overdue pending appeal", async () => {
+    await insertAppeal("committee-overdue", new Date(Date.now() - hour).toISOString());
+
+    const response = await call(decidePath("committee-overdue"), await login("SC-01"), { decision: "accepted" });
+    expect(response.status).toBe(200);
+    expect(await readAppeal("committee-overdue")).toMatchObject({
+      hsseDecision: "escalated", scDecision: "accepted",
+    });
+    expect(await readSanction("committee-overdue")).toMatchObject({ status: "revoked" });
+  });
+
   it("revokes the sanction and restores points once under concurrent acceptance", async () => {
     await insertAppeal("first", new Date(Date.now() + hour).toISOString());
     const cookie = await login("HSSE-01");
@@ -460,6 +498,20 @@ describe("Sanctions and appeals", () => {
     });
   });
 
+  it("excludes a revoked sanction from the threshold for repeat light violations", async () => {
+    await insertBlock("prior-active", "active");
+    await insertBlock("prior-revoked");
+    await db.update(schema.sanctions).set({ status: "revoked" }).where(eq(schema.sanctions.id, "prior-revoked"));
+    await insertReport("after-revocation", { reportedTargetUserId: workerId });
+
+    const response = await call("/api/reports/after-revocation/validate", await login("HSSE-01"), {
+      decision: "valid", sanctionSeverity: "light",
+    });
+    expect(response.status).toBe(200);
+    expect(await db.select().from(schema.sanctions)
+      .where(eq(schema.sanctions.reportId, "after-revocation")).get()).toMatchObject({ level: "1_warning" });
+  });
+
   it("returns only zone counts and anonymized recent violations in Info K3", async () => {
     await insertReport("private-violation", {
       status: "valid", reportedTargetUserId: workerId,
@@ -560,6 +612,69 @@ describe("Sanctions and appeals", () => {
       fetchMock.mockRestore();
     }
   });
+
+  it("shows the latest published HSSE note and live weather in induction status", async () => {
+    const note = {
+      templateKey: "strong_wind", meaningText: "Secure loose material before lifting",
+      precautions: ["Stay clear of suspended loads"],
+      quizQuestion: { prompt: "What should workers secure?", options: ["Loose material", "Nothing"], correctIndex: 0 },
+    };
+    const published = await call("/api/weather/notes", await login("HSSE-01"), note);
+    expect(published.status).toBe(201);
+    const workerCookie = await login("MH-27-05104");
+    const forecast = {
+      windKnots: 18, gustKnots: 28, windDir: "Barat", condition: "Hujan",
+      waveMeters: 1.4, visibilityKm: 4,
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(forecast));
+    try {
+      const response = await call("/api/induction/status", workerCookie, undefined, {
+        ...env, BMKG_FORECAST_URL: "https://bmkg.example/forecast",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ weather: {
+        activeNote: note,
+        snapshot: { ...forecast, source: "bmkg" },
+      } });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it.each([{ correctIndex: 1 }, { answerIndex: 1 }])(
+    "grades the active weather question in the three-question F2b quiz with %j",
+    async (answer) => {
+      await db.insert(schema.inductionSessions).values({ id: "weather-session", userId: workerId });
+      const note = {
+        templateKey: "strong_wind", meaningText: "Stay clear of suspended loads",
+        precautions: ["Secure loose material"],
+        quizQuestion: {
+          prompt: "Where should workers stand?", options: ["Under the load", "Clear of the load"], ...answer,
+        },
+      };
+      expect((await call("/api/weather/notes", await login("HSSE-01"), note)).status).toBe(201);
+      const workerCookie = await login("MH-27-05104");
+      const path = "/api/induction/f2b/complete";
+      const completion = { sessionId: "weather-session", weatherBriefingAck: true, videoCompleted: true };
+
+      const wrong = await call(path, workerCookie, { ...completion, quizAnswers: [1, 1, 0] });
+      expect(wrong.status).toBe(400);
+      expect(await wrong.json()).toMatchObject({ error: "QUIZ_FAILED", correctCount: 2, total: 3 });
+
+      const status = await call("/api/induction/status", workerCookie);
+      expect(status.status).toBe(200);
+      const { f2bQuiz: quiz } = await status.json() as {
+        f2bQuiz: { id: string; question: string }[];
+      };
+      expect(quiz).toHaveLength(3);
+      expect(quiz[2]).toMatchObject({ question: note.quizQuestion.prompt, options: note.quizQuestion.options });
+      const correct = await call(path, workerCookie, {
+        ...completion, quizAnswers: { "q-rtg-1": 1, "q-rtg-2": 1, [quiz[2].id]: 1 },
+      });
+      expect(correct.status).toBe(200);
+      expect(await correct.json()).toMatchObject({ completed: true, pointsAwarded: 10 });
+    },
+  );
 
   it("uses rolling points and today's completed missions in the personal summary", async () => {
     const now = Date.now();

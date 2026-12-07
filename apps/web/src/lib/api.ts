@@ -551,7 +551,10 @@ export function usePublishWeatherNote() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: WEATHER_INFO_QUERY_KEY }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: WEATHER_INFO_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: ["induction", "status"] }),
+    ]),
   });
 }
 
