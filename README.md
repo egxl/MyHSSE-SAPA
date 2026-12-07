@@ -2,6 +2,11 @@
 
 **SAPA (Saling Peduli, Aman!)** — HSSE gamification & safety-compliance PWA module for **MyHSSE Pelindo**.
 
+## Cloudflare Deployments
+
+- **Worker (App + API):** https://myhsse-sapa.havergalcms.workers.dev
+- **Pages (Frontend + Worker API Proxy):** https://myhsse-sapa.pages.dev
+
 ## Tech Stack
 
 - **Monorepo:** pnpm workspaces + strict TypeScript
