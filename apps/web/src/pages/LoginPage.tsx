@@ -8,6 +8,7 @@ import hero640Webp from "../assets/sign-in-terminal-640.webp";
 import hero1120Webp from "../assets/sign-in-terminal-1120.webp";
 import {
   ApiError,
+  getPostLoginRoute,
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
   useDemoSwitch,
@@ -31,18 +32,7 @@ const DEMO_LOGIN_ACCOUNTS: Array<{
   { myhsseId: "SC-01", label: "Safety Committee CSMS", role: "safety_committee", note: "Dashboard K3 · Peninjauan banding" },
 ];
 
-export function getPostLoginRoute(user: PublicUser): string {
-  if (user.role !== "worker") {
-    return "/dashboard";
-  }
-  if (user.accessStatus === "unverified") {
-    return "/f1";
-  }
-  if (user.accessStatus === "active") {
-    return "/worker";
-  }
-  return "/f2a";
-}
+export { getPostLoginRoute };
 
 function formatLoginError(err: unknown): string {
   if (err instanceof ApiError) {

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Check, RotateCcw, Shield, UserCheck, X } from "lucide-react";
 import type { UserRole } from "@sapa/shared";
 import {
+  getPostLoginRoute,
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
   useDemoReset,
@@ -14,7 +15,7 @@ import {
   useZones,
   type SimAiPreset,
 } from "../lib/api";
-import { AppleButton, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
+import { AppleButton, AppleSelect, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
 
 export interface DemoAccountOption {
   label: string;
@@ -29,6 +30,20 @@ export const DEMO_ACCOUNTS: DemoAccountOption[] = [
     label: "Joko S. (Worker)",
     subtitle: "TKBM · Koperasi TKBM 1",
     myhsseId: "MH-27-04812",
+    role: "worker",
+    roleLabel: "Worker",
+  },
+  {
+    label: "Budi Santoso (Worker)",
+    subtitle: "PBM · PBM A",
+    myhsseId: "MH-27-05104",
+    role: "worker",
+    roleLabel: "Worker",
+  },
+  {
+    label: "Andi Wijaya (Worker)",
+    subtitle: "Sopir Truk · Angkutan B",
+    myhsseId: "MH-27-06219",
     role: "worker",
     roleLabel: "Worker",
   },
@@ -101,6 +116,7 @@ export function SimulatorSheet({
 }: SimulatorSheetProps) {
   const { user } = useCurrentUser();
   const location = useLocation();
+  const navigate = useNavigate();
   const demoSwitch = useDemoSwitch();
   const demoReset = useDemoReset();
   const {
@@ -134,9 +150,16 @@ export function SimulatorSheet({
     demoSwitch.mutate(
       { myhsseId },
       {
-        onSuccess: () => {
-          onSwitchSuccess?.(myhsseId);
+        onSuccess: (data) => {
           onOpenChange(false);
+          if (onSwitchSuccess) {
+            onSwitchSuccess(myhsseId);
+            return;
+          }
+          const targetRoute = getPostLoginRoute(data.user);
+          if (location.pathname !== targetRoute) {
+            navigate(targetRoute);
+          }
         },
       },
     );
@@ -296,20 +319,19 @@ export function SimulatorSheet({
           </section>
 
           <section className="mt-5 space-y-2.5">
-            <label className="block type-subhead font-semibold">
-              Zona GPS
-              <select
-                className="mt-1.5 h-11 w-full rounded-[10px] bg-[var(--fill)] px-3 type-subhead outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]"
-                value={zoneId}
-                onChange={(event) => setZoneId(event.target.value)}
-                disabled={!zones?.length || zoneExit.isPending}
-              >
-                {!zones?.some((zone) => zone.id === zoneId) && (
-                  <option value={zoneId}>{zoneId}</option>
-                )}
-                {zones?.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
-              </select>
-            </label>
+            <AppleSelect
+              label="Zona GPS"
+              placement="top"
+              value={zoneId}
+              options={[
+                ...(!zones?.some((zone) => zone.id === zoneId)
+                  ? [{ value: zoneId, label: zoneId }]
+                  : []),
+                ...(zones?.map((zone) => ({ value: zone.id, label: zone.name })) ?? []),
+              ]}
+              onChange={setZoneId}
+              disabled={!zones?.length || zoneExit.isPending}
+            />
             <label className="flex min-h-11 items-center justify-between gap-3 rounded-[10px] bg-[var(--fill)] px-3.5 type-subhead font-medium">
               Sedang berjalan/berkendara
               <input

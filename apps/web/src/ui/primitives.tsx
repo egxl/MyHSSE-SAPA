@@ -1,6 +1,15 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
-import { Award, Ban, CheckCircle2, CircleDashed, Clock, Moon, Sun, X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { Award, Ban, Check, CheckCircle2, ChevronDown, CircleDashed, Clock, Moon, Sun, X } from "lucide-react";
 import type { AccessStatus, TierName } from "@sapa/shared";
 
 /**
@@ -462,5 +471,251 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
     >
       {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
+  );
+}
+
+export interface AppleSelectOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface AppleSelectProps {
+  id?: string;
+  label?: string;
+  value: string;
+  options: AppleSelectOption[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  placement?: "top" | "bottom";
+  className?: string;
+}
+
+/**
+ * Apple HIG custom dropdown replacing native `<select>` for consistent spacing,
+ * inset chevron alignment, and elevated popover menu styling.
+ */
+export function AppleSelect({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  placeholder,
+  placement = "bottom",
+  className = "",
+}: AppleSelectProps) {
+  const generatedId = useId();
+  const triggerId = id ?? `apple-select-${generatedId}`;
+  const labelId = `${triggerId}-label`;
+  const listboxId = `${triggerId}-listbox`;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [open, setOpen] = useState(false);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const [highlightedIndex, setHighlightedIndex] = useState(() =>
+    selectedIndex >= 0 ? selectedIndex : 0,
+  );
+
+  const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : undefined;
+
+  useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+    }
+  }, [disabled, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setHighlightedIndex(selectedIndex >= 0 ? selectedIndex : 0);
+  }, [open, selectedIndex]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const activeNode = optionRefs.current[highlightedIndex];
+    activeNode?.scrollIntoView({ block: "nearest" });
+  }, [open, highlightedIndex]);
+
+  const selectIndex = (index: number) => {
+    const option = options[index];
+    if (!option) return;
+    onChange(option.value);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+
+    if (event.key === "Escape") {
+      if (open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+      }
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      setHighlightedIndex((prev) => (options.length ? (prev + 1) % options.length : 0));
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      setHighlightedIndex((prev) =>
+        options.length ? (prev - 1 + options.length) % options.length : 0,
+      );
+      return;
+    }
+
+    if (event.key === "Home" && open) {
+      event.preventDefault();
+      setHighlightedIndex(0);
+      return;
+    }
+
+    if (event.key === "End" && open) {
+      event.preventDefault();
+      setHighlightedIndex(Math.max(0, options.length - 1));
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+      } else if (options[highlightedIndex]) {
+        selectIndex(highlightedIndex);
+      }
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className={["space-y-1.5", className].filter(Boolean).join(" ")}
+      onKeyDown={handleKeyDown}
+    >
+      {label ? (
+        <span
+          id={labelId}
+          className="block type-subhead font-semibold"
+          style={{ color: "var(--text-primary)" }}
+        >
+          {label}
+        </span>
+      ) : null}
+
+      <div className="relative">
+        <button
+          id={triggerId}
+          type="button"
+          role="combobox"
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-labelledby={label ? labelId : undefined}
+          onClick={() => setOpen((prev) => !prev)}
+          className="apple-pressable flex h-11 w-full items-center justify-between gap-2 rounded-xl px-3.5 text-left type-subhead font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tint-primary)]"
+          style={{
+            backgroundColor: "var(--fill)",
+            color: "var(--text-primary)",
+            border: "0.5px solid color-mix(in srgb, var(--separator) 55%, transparent)",
+          }}
+        >
+          <span className="truncate">{selectedOption?.label ?? placeholder ?? value}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            style={{ color: "var(--text-secondary)" }}
+          />
+        </button>
+
+        {open && !disabled ? (
+          <ul
+            id={listboxId}
+            role="listbox"
+            aria-labelledby={label ? labelId : undefined}
+            className={[
+              "absolute inset-x-0 z-30 max-h-60 overflow-y-auto rounded-2xl p-1.5",
+              placement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
+            ].join(" ")}
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              border: "0.5px solid var(--separator)",
+              boxShadow: "0 14px 36px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14)",
+            }}
+          >
+            {options.map((option, index) => {
+              const isSelected = option.value === value;
+              const isHighlighted = index === highlightedIndex;
+              return (
+                <li
+                  key={option.value}
+                  role="option"
+                  aria-selected={isSelected}
+                  className="list-none"
+                >
+                  <button
+                    ref={(el) => {
+                      optionRefs.current[index] = el;
+                    }}
+                    type="button"
+                    tabIndex={-1}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onClick={() => selectIndex(index)}
+                    className={[
+                      "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left type-subhead transition-colors cursor-pointer",
+                      isSelected ? "font-semibold" : "font-normal",
+                    ].join(" ")}
+                    style={{
+                      backgroundColor: isSelected
+                        ? "color-mix(in srgb, var(--tint-primary) 14%, transparent)"
+                        : isHighlighted
+                          ? "var(--fill)"
+                          : "transparent",
+                      color: isSelected ? "var(--tint-primary)" : "var(--text-primary)",
+                    }}
+                  >
+                    <span className="min-w-0 truncate">{option.label}</span>
+                    {isSelected ? (
+                      <Check
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: "var(--tint-primary)" }}
+                      />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </div>
   );
 }
