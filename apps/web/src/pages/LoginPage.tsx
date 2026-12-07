@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME } from "@sapa/shared";
 import { KeyRound, LogIn, LogOut, ShieldCheck, UserCheck } from "lucide-react";
+import terminalPhoto from "../assets/sign-in-terminal.webp";
 import {
   ApiError,
   IS_DEMO_SIM_ENABLED,
@@ -91,10 +92,10 @@ export function LoginPage() {
 
   return (
     <div
-      className="min-h-dvh px-4 py-6"
+      className="min-h-dvh px-4 py-6 lg:grid lg:grid-cols-[minmax(0,28rem)_minmax(0,38.75rem)] lg:items-start lg:justify-center lg:gap-8 lg:px-8"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
-      <div className="mx-auto max-w-md space-y-4">
+      <div className="mx-auto max-w-md space-y-4 lg:mx-0 lg:w-full">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img
@@ -291,6 +292,12 @@ export function LoginPage() {
           </GlassCard>
         ) : null}
       </div>
+      {/* Haris Illahi, Unsplash: https://unsplash.com/photos/ip0yX8W1veE */}
+      <div
+        aria-hidden="true"
+        className="hidden h-[clamp(24rem,calc(100svh-3rem),42rem)] rounded-3xl bg-[var(--bg-surface-secondary)] bg-cover bg-center lg:block"
+        style={{ backgroundImage: `url("${terminalPhoto}")` }}
+      />
     </div>
   );
 }
