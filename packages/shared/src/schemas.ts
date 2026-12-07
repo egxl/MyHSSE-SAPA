@@ -31,6 +31,25 @@ export type StopWorkHazardType = z.infer<typeof StopWorkHazardTypeSchema>;
 export const ReportDecisionSchema = z.enum(["valid", "invalid", "fake"]);
 export type ReportDecision = z.infer<typeof ReportDecisionSchema>;
 
+export const SanctionSeveritySchema = z.enum(["light", "medium", "heavy"]);
+export type SanctionSeverity = z.infer<typeof SanctionSeveritySchema>;
+
+export const SanctionLevelSchema = z.enum(["1_warning", "2_coaching", "3_temp_block"]);
+export type SanctionLevel = z.infer<typeof SanctionLevelSchema>;
+
+export const AppealDecisionSchema = z.enum(["accepted", "rejected", "escalated"]);
+export type AppealDecision = z.infer<typeof AppealDecisionSchema>;
+
+export const WeatherTemplateKeySchema = z.enum([
+  "calm",
+  "moderate",
+  "strong_wind",
+  "heavy_rain",
+  "low_visibility",
+  "general_fallback",
+]);
+export type WeatherTemplateKey = z.infer<typeof WeatherTemplateKeySchema>;
+
 export const PpeScoresSchema = z.object({
   face: z.number().min(0).max(1),
   helmet: z.number().min(0).max(1),
@@ -38,6 +57,8 @@ export const PpeScoresSchema = z.object({
   boots: z.number().min(0).max(1),
 });
 export type PpeScores = z.infer<typeof PpeScoresSchema>;
+
+const DEFAULT_BLOCK_DAYS = { blockDaysMin: 3, blockDaysMax: 7 };
 
 export const CalibrationConfigSchema = z.object({
   induction: z.number().int(),
@@ -47,6 +68,8 @@ export const CalibrationConfigSchema = z.object({
   violationLight: z.number().int(),
   violationMedium: z.number().int(),
   violationHeavy: z.number().int(),
+  blockDaysMin: z.number().int().default(DEFAULT_BLOCK_DAYS.blockDaysMin),
+  blockDaysMax: z.number().int().default(DEFAULT_BLOCK_DAYS.blockDaysMax),
   fakeReport: z.number().int(),
   tiers: z.object({
     silver: z.number().int(),
@@ -70,6 +93,7 @@ export const DEFAULT_CALIBRATION: CalibrationConfig = {
   violationLight: -10,
   violationMedium: -25,
   violationHeavy: -50,
+  ...DEFAULT_BLOCK_DAYS,
   fakeReport: -20,
   tiers: {
     silver: 200,
