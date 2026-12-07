@@ -1,0 +1,307 @@
+import { useEffect, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { isAppealSlaExpired, type AppealDecision, type SanctionLevel } from "@sapa/shared";
+import {
+  ApiError,
+  DASHBOARD_POLL_MS,
+  useApproveDashboardInductionModule,
+  useDashboardAppealPhoto,
+  useDashboardAppeals,
+  useDecideDashboardAppeal,
+  usePointsLeaderboard,
+  type DashboardAppeal,
+  type DashboardInductionModule,
+  type DashboardOverviewResponse,
+} from "../lib/api";
+import { formatK3Time, reportCategoryLabel } from "../pages/InfoK3Page";
+import { AppleButton, GlassCard, TierBadge } from "../ui/primitives";
+
+const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+const companyTypes = { PBM: "PBM", vendor: "Vendor", koperasi_tkbm: "Koperasi TKBM", angkutan: "Angkutan" };
+const sanctionLabels: Record<SanctionLevel, string> = {
+  "1_warning": "Teguran",
+  "2_coaching": "Pembinaan HSSE",
+  "3_temp_block": "Blokir sementara",
+};
+const decisionLabels: Record<AppealDecision, string> = {
+  accepted: "Terima",
+  rejected: "Tolak",
+  escalated: "Teruskan ke Safety Committee",
+};
+const decisionFeedback: Record<AppealDecision, string> = {
+  accepted: "Banding diterima.",
+  rejected: "Banding ditolak.",
+  escalated: "Banding diteruskan ke Safety Committee.",
+};
+const pendingAppeal = (appeal: DashboardAppeal) => appeal.hsseDecision === "pending" ||
+  (appeal.hsseDecision === "escalated" && appeal.scDecision === "pending");
+
+export function DashboardCsmsLeaderboard({ coachingThreshold }: { coachingThreshold?: number }) {
+  const leaderboard = usePointsLeaderboard(true, DASHBOARD_POLL_MS);
+  const companies = leaderboard.data?.companies;
+
+  return (
+    <section aria-labelledby="dashboard-csms-title">
+      <GlassCard padding="lg" className="space-y-3">
+        <h2 id="dashboard-csms-title" className="apple-display text-xl font-bold">Leaderboard perusahaan CSMS</h2>
+        {coachingThreshold !== undefined && (
+          <p className="text-sm text-[var(--text-secondary)]">Induksi di bawah {number.format(coachingThreshold)}% ditandai untuk pembinaan CSMS.</p>
+        )}
+        {leaderboard.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Peringkat perusahaan gagal diperbarui.</p>}
+        {companies && companies.length > 0 ? (
+          <div tabIndex={0} role="region" aria-label="Peringkat perusahaan CSMS" className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">
+            <table className="w-full border-collapse text-left text-sm [&_td]:px-2 [&_td]:py-2.5 [&_th]:px-2 [&_th]:py-2">
+              <thead className="text-xs text-[var(--text-secondary)]">
+                <tr>
+                  <th scope="col">#</th><th scope="col">Perusahaan</th><th scope="col">Jenis</th><th scope="col">Pekerja</th>
+                  <th scope="col">Induksi</th><th scope="col">Laporan valid</th><th scope="col">Rata-rata poin 90 hari</th><th scope="col">Tier</th>
+                </tr>
+              </thead>
+              <tbody className="apple-tabular">
+                {companies.map((company, index) => (
+                  <tr key={company.companyId} className="border-t border-[var(--border-subtle)]">
+                    <td>{index + 1}</td>
+                    <th scope="row" className="font-semibold">{company.name}</th>
+                    <td>{companyTypes[company.type]}</td>
+                    <td>{number.format(company.workerCount)}</td>
+                    <td>
+                      {company.needsCsmsCoaching ? (
+                        <span className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[var(--k3-danger-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-danger)]">
+                          {number.format(company.inductionPct)}% · Pembinaan CSMS
+                        </span>
+                      ) : `${number.format(company.inductionPct)}%`}
+                    </td>
+                    <td>{number.format(company.validReportsCount)}</td>
+                    <td>{number.format(company.avgPoints90d)}</td>
+                    <td><TierBadge tier={company.tier} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-[var(--text-secondary)]">{leaderboard.isPending ? "Memuat peringkat…" : "Belum ada peringkat perusahaan."}</p>
+        )}
+      </GlassCard>
+    </section>
+  );
+}
+
+function AppealPhoto({ appealId, reviewerId }: { appealId: string; reviewerId: string }) {
+  const photo = useDashboardAppealPhoto(reviewerId, appealId);
+
+  if (photo.isPending) return <p role="status" className="text-sm">Memuat foto bukti…</p>;
+  if (photo.isError) return (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-[var(--k3-danger)]">Foto bukti gagal dimuat.</p>
+      <AppleButton variant="secondary" size="sm" loading={photo.isFetching} onClick={() => void photo.refetch()}>Coba lagi</AppleButton>
+    </div>
+  );
+
+  return <img src={photo.data.evidencePhotoRef} alt="Foto bukti banding" className="mx-auto max-h-[65dvh] max-w-full rounded-xl object-contain" />;
+}
+
+function AppealPhotoDialog({ appealId, reviewerId }: { appealId: string; reviewerId: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger asChild><AppleButton variant="secondary" size="sm">Lihat foto bukti</AppleButton></Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm" />
+        <Dialog.Content className="apple-glass fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-auto rounded-2xl p-4 sm:p-5" aria-describedby={undefined}>
+          <div className="flex items-center justify-between gap-3">
+            <Dialog.Title className="apple-display text-lg font-bold">Foto bukti banding</Dialog.Title>
+            <Dialog.Close asChild><AppleButton variant="secondary" size="sm">Tutup</AppleButton></Dialog.Close>
+          </div>
+          {open && <AppealPhoto appealId={appealId} reviewerId={reviewerId} />}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function appealDecisionError(error: Error) {
+  if (error instanceof ApiError) {
+    if (error.code === "SLA_EXPIRED_ESCALATED") return "Tenggat terlewati. Banding diteruskan ke Safety Committee.";
+    if (error.code === "ALREADY_DECIDED") return "Status banding sudah berubah. Periksa antrean terbaru.";
+  }
+  return "Keputusan banding gagal disimpan. Coba lagi.";
+}
+
+function AppealQueue({ reviewerId, isHsse }: { reviewerId: string; isHsse: boolean }) {
+  const queue = useDashboardAppeals(reviewerId);
+  const decide = useDecideDashboardAppeal();
+  const appeals = queue.data?.appeals.filter(pendingAppeal) ?? [];
+  const hasAppeals = appeals.length > 0;
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!hasAppeals) return;
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [hasAppeals]);
+
+  return (
+    <>
+      {queue.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Antrean banding gagal diperbarui.</p>}
+      {decide.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">{appealDecisionError(decide.error)}</p>}
+      {decide.isSuccess && <p role="status" className="text-sm text-[var(--k3-safe)]">{decisionFeedback[decide.data.decision]}</p>}
+      {!hasAppeals && !queue.isError && (
+        <p className="text-sm text-[var(--text-secondary)]">{queue.isPending ? "Memuat antrean banding…" : "Tidak ada banding terbuka."}</p>
+      )}
+      <ul className="space-y-3">
+        {appeals.map((appeal) => {
+          const isEscalated = appeal.hsseDecision === "escalated";
+          const remaining = Math.max(0, Math.ceil((Date.parse(appeal.deadlineAt) - now.getTime()) / 1_000));
+          const overdue = appeal.isOverdue || isAppealSlaExpired(appeal.deadlineAt, now);
+          const timeLeft = `${Math.floor(remaining / 3_600)} jam ${Math.floor(remaining / 60) % 60} menit ${remaining % 60} detik`;
+          const actions: AppealDecision[] = [];
+          if (isHsse && !isEscalated && !overdue) actions.push("accepted", "rejected", "escalated");
+          if (!isHsse && isEscalated) actions.push("accepted", "rejected");
+
+          return (
+            <li key={appeal.id} className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-sm [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">{sanctionLabels[appeal.sanction.level]}{appeal.sanction.blockDays !== null ? ` · ${appeal.sanction.blockDays} hari` : ""}</h3>
+                  <p className="text-xs text-[var(--text-secondary)]">Banding {appeal.id} · Pekerja {appeal.userId} · Laporan {appeal.sanction.reportId}</p>
+                </div>
+                <span className={overdue ? "rounded-lg bg-[var(--k3-danger-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-danger)]" : "rounded-lg bg-[var(--k3-warn-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-warn)]"}>
+                  {overdue ? "Tenggat terlewati" : <span role="timer" className="apple-tabular">Sisa {timeLeft}</span>}
+                </span>
+              </div>
+              <p className="whitespace-pre-wrap"><strong>Alasan banding</strong> {appeal.reason}</p>
+              {appeal.witnessNote && <p className="whitespace-pre-wrap"><strong>Catatan saksi</strong> {appeal.witnessNote}</p>}
+              <p className="text-xs text-[var(--text-secondary)]">
+                {isEscalated ? "Menunggu Safety Committee" : "Menunggu HSSE"} · Tenggat <time dateTime={appeal.deadlineAt}>{formatK3Time(appeal.deadlineAt)}</time>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {appeal.hasEvidencePhoto && <AppealPhotoDialog appealId={appeal.id} reviewerId={reviewerId} />}
+                {actions.map((decision) => (
+                  <AppleButton
+                    key={decision}
+                    size="sm"
+                    variant={decision === "accepted" ? "primary" : "secondary"}
+                    disabled={decide.isPending}
+                    loading={decide.isPending && decide.variables?.id === appeal.id && decide.variables.decision === decision}
+                    onClick={() => decide.mutate({ id: appeal.id, decision })}
+                  >
+                    {decisionLabels[decision]}
+                  </AppleButton>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+export function DashboardAppealsPanel({ reviewerId, isHsse }: { reviewerId?: string; isHsse: boolean }) {
+  return (
+    <section aria-labelledby="dashboard-appeals-title">
+      <GlassCard padding="lg" className="space-y-3">
+        <h2 id="dashboard-appeals-title" className="apple-display text-xl font-bold">Antrean banding 3×24 jam</h2>
+        {reviewerId ? <AppealQueue key={reviewerId} reviewerId={reviewerId} isHsse={isHsse} /> : (
+          <p className="text-sm text-[var(--text-secondary)]">Antrean ditinjau oleh HSSE dan Safety Committee.</p>
+        )}
+      </GlassCard>
+    </section>
+  );
+}
+
+const jakartaDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" });
+const jakartaDateKey = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Jakarta" });
+
+function ModuleQuizPreview({ quizJson }: { quizJson: string }) {
+  let questions: unknown;
+  try {
+    questions = JSON.parse(quizJson);
+  } catch {
+    return <p className="text-sm text-[var(--text-secondary)]">Pratinjau kuis tidak tersedia.</p>;
+  }
+
+  const prompts = Array.isArray(questions) ? questions.flatMap((item) =>
+    typeof item?.question === "string" ? [item.question as string] : [],
+  ) : [];
+  if (prompts.length === 0) return <p className="text-sm text-[var(--text-secondary)]">Belum ada pertanyaan kuis.</p>;
+
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">Pratinjau kuis ({prompts.length} soal)</summary>
+      <ol className="mt-2 list-decimal space-y-1 pl-5">
+        {prompts.map((prompt, index) => <li key={index}>{prompt}</li>)}
+      </ol>
+    </details>
+  );
+}
+
+function inductionHandoffLink({ title }: DashboardInductionModule) {
+  const url = new URL("/dashboard#dashboard-induction-title", window.location.origin);
+  const subject = encodeURIComponent(`Persetujuan induksi K3 · ${title}`);
+  const body = encodeURIComponent(`Mohon tinjau dan setujui modul “${title}” di Dashboard K3.\r\n\r\n${url.href}`);
+  return `mailto:?subject=${subject}&body=${body}`;
+}
+
+export function DashboardInductionEditor({ drafts, isHsse }: {
+  drafts?: DashboardOverviewResponse["inductionDrafts"];
+  isHsse: boolean;
+}) {
+  const approve = useApproveDashboardInductionModule();
+  const tomorrow = jakartaDateKey.format(Date.now() + 24 * 60 * 60 * 1_000);
+  const modules = drafts?.modules.filter((module) => module.status === "draft" || (
+    module.status === "approved" && (!module.scheduledForDate || module.scheduledForDate >= tomorrow)
+  ));
+  const suggestion = drafts?.clusterSuggestion;
+
+  return (
+    <section aria-labelledby="dashboard-induction-title">
+      <GlassCard padding="lg" className="space-y-3">
+        <h2 id="dashboard-induction-title" className="apple-display scroll-mt-28 text-xl font-bold">Editor induksi besok</h2>
+        {suggestion ? (
+          <p className="text-sm">
+            <strong>Usulan kluster</strong> {suggestion.zoneName} · {suggestion.reportCount} laporan tervalidasi dalam 7 hari · {reportCategoryLabel(suggestion.category)}
+          </p>
+        ) : drafts && <p className="text-sm text-[var(--text-secondary)]">Belum ada kluster laporan tervalidasi dalam 7 hari.</p>}
+        {approve.isSuccess && <p role="status" className="text-sm text-[var(--k3-safe)]">Modul disetujui.</p>}
+        {approve.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Modul gagal disetujui. Coba lagi.</p>}
+        {modules && modules.length > 0 ? (
+          <ul className="space-y-3">
+            {modules.map((module) => (
+              <li key={module.id} className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h3 className="text-sm font-semibold">{module.title}</h3>
+                  <span className={module.status === "draft" ? "text-xs font-semibold text-[var(--k3-warn)]" : "text-xs font-semibold text-[var(--k3-safe)]"}>
+                    {module.status === "draft" ? "Draf" : "Disetujui"}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {module.scheduledForDate ? <time dateTime={module.scheduledForDate}>{jakartaDate.format(new Date(module.scheduledForDate))}</time> : "Belum dijadwalkan"}
+                  {module.sourceClusterNote && ` · ${module.sourceClusterNote}`}
+                </p>
+                <a href={module.videoUrl} target="_blank" rel="noreferrer" className="inline-block text-sm font-semibold text-[var(--tint-primary)] underline underline-offset-2">
+                  Buka video ({module.durationSec} detik)
+                </a>
+                <ModuleQuizPreview quizJson={module.quizJson} />
+                {module.status === "draft" && (isHsse ? (
+                  <AppleButton size="sm" disabled={approve.isPending} loading={approve.isPending && approve.variables === module.id} onClick={() => approve.mutate(module.id)}>
+                    Setujui modul
+                  </AppleButton>
+                ) : (
+                  <a href={inductionHandoffLink(module)} className="apple-pressable inline-flex min-h-9 items-center rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-1.5 text-sm font-semibold text-[var(--tint-primary)] focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">
+                    Kirim ke HSSE untuk disetujui
+                  </a>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-[var(--text-secondary)]">{drafts ? "Belum ada modul untuk ditinjau." : "Data modul belum tersedia."}</p>
+        )}
+      </GlassCard>
+    </section>
+  );
+}

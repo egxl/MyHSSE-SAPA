@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AccessStatus,
   AppealDecision,
+  CalibrationConfig,
   PpeAiOutcome,
   ReportCategory,
   ReportDecision,
@@ -424,7 +425,7 @@ export interface SanctionAppeal {
   isOverdue: boolean;
 }
 
-export interface MySanction {
+interface SanctionDetails {
   id: string;
   userId: string;
   reportId: string;
@@ -433,6 +434,9 @@ export interface MySanction {
   blockDays: number | null;
   blockedUntil: string | null;
   status: "active" | "appealed" | "revoked" | "completed";
+}
+
+export interface MySanction extends SanctionDetails {
   report: {
     id: string;
     category: string;
@@ -442,6 +446,165 @@ export interface MySanction {
     validatedAt: string | null;
   };
   appeal: SanctionAppeal | null;
+}
+
+export interface DashboardAppeal extends SanctionAppeal {
+  sanction: SanctionDetails;
+}
+
+export interface DashboardInductionModule {
+  id: string;
+  title: string;
+  videoUrl: string;
+  durationSec: number;
+  quizJson: string;
+  status: "draft" | "approved" | "active";
+  sourceClusterNote: string | null;
+  scheduledForDate: string | null;
+}
+
+export interface DashboardOverviewResponse {
+  kpis: {
+    workersInArea: number;
+    ppePassCount: number;
+    ppePassPct: number;
+    inductionPassedCount: number;
+    inductionPct: number;
+    pendingReports: number;
+    activeStopWork: number;
+    openAppeals: number;
+    blockedUsers: number;
+  };
+  heatmapZones: {
+    zoneId: string;
+    code: string;
+    name: string;
+    isToolZone: boolean;
+    density: number;
+    reports7d: number;
+    incidents90d: number;
+  }[];
+  dangerZones: (WeatherInfoK3Response["dangerZones"][number] & {
+    trend: "up" | "down" | "flat";
+  })[];
+  incidentChronologies90d: {
+    id: string;
+    zoneId: string;
+    zoneName: string;
+    occurredAt: string;
+    summary: string;
+    chronology: string;
+  }[];
+  inductionDrafts: {
+    modules: DashboardInductionModule[];
+    clusterSuggestion: {
+      zoneId: string;
+      zoneName: string;
+      category: string;
+      reportCount: number;
+    } | null;
+  };
+}
+
+export interface WeatherNotePayload {
+  templateKey: WeatherTemplateKey;
+  meaningText: string;
+  precautions: string[];
+  quizQuestion: {
+    id: string;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    explanation?: string;
+  } | null;
+}
+
+export const DASHBOARD_POLL_MS = 2500;
+export const DASHBOARD_OVERVIEW_QUERY_KEY = ["dashboard", "overview"] as const;
+export const DASHBOARD_APPEALS_QUERY_KEY = ["sanctions", "appeals"] as const;
+const WEATHER_INFO_QUERY_KEY = ["weather", "info-k3"] as const;
+const POINTS_LEADERBOARD_QUERY_KEY = ["points", "leaderboard"] as const;
+
+export function useDashboardOverview(userId: string | undefined) {
+  return useQuery({
+    queryKey: [...DASHBOARD_OVERVIEW_QUERY_KEY, userId],
+    queryFn: ({ signal }) => apiFetch<DashboardOverviewResponse>("/api/dashboard/overview", { signal }),
+    enabled: Boolean(userId),
+    refetchInterval: DASHBOARD_POLL_MS,
+  });
+}
+
+export function useDashboardCalibration(enabled: boolean) {
+  return useQuery({
+    queryKey: ["config", "calibration"],
+    queryFn: ({ signal }) => apiFetch<{ calibration: CalibrationConfig }>("/api/config/calibration", { signal }),
+    enabled,
+    refetchInterval: DASHBOARD_POLL_MS,
+  });
+}
+
+export function usePublishWeatherNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: WeatherNotePayload) =>
+      apiFetch<{ note: NonNullable<WeatherInfoK3Response["activeNote"]> }>("/api/weather/notes", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: WEATHER_INFO_QUERY_KEY }),
+  });
+}
+
+export function useDashboardAppeals(reviewerId: string) {
+  return useQuery({
+    queryKey: [...DASHBOARD_APPEALS_QUERY_KEY, "queue", reviewerId],
+    queryFn: ({ signal }) => apiFetch<{ appeals: DashboardAppeal[] }>("/api/sanctions/appeals", { signal }),
+    refetchInterval: DASHBOARD_POLL_MS,
+  });
+}
+
+export function useDashboardAppealPhoto(reviewerId: string, appealId: string) {
+  return useQuery({
+    queryKey: [...DASHBOARD_APPEALS_QUERY_KEY, "photo", reviewerId, appealId],
+    queryFn: ({ signal }) => apiFetch<{ evidencePhotoRef: string }>(
+      `/api/sanctions/appeals/${encodeURIComponent(appealId)}/photo`, { signal },
+    ),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+export function useDecideDashboardAppeal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: AppealDecision }) =>
+      apiFetch<{ id: string; decision: AppealDecision; decidedAt: string | null }>(
+        `/api/sanctions/appeals/${encodeURIComponent(id)}/decide`, {
+          method: "POST",
+          body: JSON.stringify({ decision }),
+        },
+      ),
+    onSettled: async (_result, error) => {
+      if (!error || (error instanceof ApiError && error.status === 409)) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: [...DASHBOARD_APPEALS_QUERY_KEY, "queue"] }),
+          queryClient.invalidateQueries({ queryKey: DASHBOARD_OVERVIEW_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: POINTS_LEADERBOARD_QUERY_KEY }),
+        ]);
+      }
+    },
+  });
+}
+
+export function useApproveDashboardInductionModule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<{ module: DashboardInductionModule }>(
+      `/api/dashboard/induction-modules/${encodeURIComponent(id)}/approve`, { method: "POST" },
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: DASHBOARD_OVERVIEW_QUERY_KEY }),
+  });
 }
 
 export interface SubmitAppealPayload {
@@ -465,21 +628,23 @@ export function useMyPoints(userId: string | undefined) {
   });
 }
 
-export function usePointsLeaderboard(enabled: boolean) {
+export function usePointsLeaderboard(enabled: boolean, refetchInterval: number | false = false) {
   return useQuery({
-    queryKey: ["points", "leaderboard"],
-    queryFn: () => apiFetch<PointsLeaderboardResponse>("/api/points/leaderboard"),
+    queryKey: POINTS_LEADERBOARD_QUERY_KEY,
+    queryFn: ({ signal }) => apiFetch<PointsLeaderboardResponse>("/api/points/leaderboard", { signal }),
     enabled,
     staleTime: 30_000,
+    refetchInterval,
   });
 }
 
-export function useWeatherInfoK3(enabled: boolean) {
+export function useWeatherInfoK3(enabled: boolean, refetchInterval: number | false = false) {
   return useQuery({
-    queryKey: ["weather", "info-k3"],
-    queryFn: () => apiFetch<WeatherInfoK3Response>("/api/weather/info-k3"),
+    queryKey: WEATHER_INFO_QUERY_KEY,
+    queryFn: ({ signal }) => apiFetch<WeatherInfoK3Response>("/api/weather/info-k3", { signal }),
     enabled,
     staleTime: 30_000,
+    refetchInterval,
   });
 }
 

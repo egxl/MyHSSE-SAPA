@@ -15,13 +15,15 @@ import {
   X,
 } from "lucide-react";
 import { DEFAULT_CALIBRATION } from "@sapa/shared";
+import { DashboardAppealsPanel, DashboardCsmsLeaderboard, DashboardInductionEditor } from "../components/DashboardCsmsAppealsPanels";
+import { DashboardDangerZonePanel, DashboardHeatmapPanel } from "../components/DashboardHeatmapZonePanels";
+import { DashboardKpiStrip, DashboardWeatherPanel } from "../components/DashboardKpiWeatherPanels";
 import { DashboardReportQueuePanel } from "../components/DashboardReportQueuePanel";
 import { DashboardStopWorkBanner } from "../components/DashboardStopWorkBanner";
-import { ApiError, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser } from "../lib/api";
+import { ApiError, DASHBOARD_OVERVIEW_QUERY_KEY, DASHBOARD_POLL_MS, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser, useDashboardCalibration, useDashboardOverview } from "../lib/api";
 import { AppleButton, GlassCard } from "../ui/primitives";
 
 const SLA_TARGET_SEC = 5 * 60;
-const GATE_QUEUE_POLL_MS = 2500;
 const GATE_QUEUE_QUERY_KEY = ["induction", "gate-queue"] as const;
 
 export interface GateQueueItem {
@@ -147,8 +149,7 @@ function ScoreBadge({ label, score }: { label: string; score: number }) {
 }
 
 /**
- * Gate Officer & Tim HSSE dashboard view: live 2.5s polled `Cek APD perlu ditinjau` queue
- * with <= 5 menit SLA timer, on-demand Radix Dialog photo inspection, and approve/retake actions.
+ * Dashboard K3 for Gate Officers, HSSE, and Safety Committee.
  */
 export function DashboardGateQueuePage() {
   const navigate = useNavigate();
@@ -160,12 +161,15 @@ export function DashboardGateQueuePage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const canReviewQueue = user?.role === "gate" || user?.role === "hsse";
+  const canAccessDashboard = canReviewQueue || user?.role === "safety_committee";
+  const overview = useDashboardOverview(canAccessDashboard ? user?.id : undefined);
+  const calibration = useDashboardCalibration(canAccessDashboard).data?.calibration;
 
   const queueQuery = useQuery({
     queryKey: GATE_QUEUE_QUERY_KEY,
     queryFn: () => apiFetch<GateQueueResponse>("/api/induction/gate-queue"),
     enabled: canReviewQueue,
-    refetchInterval: GATE_QUEUE_POLL_MS,
+    refetchInterval: DASHBOARD_POLL_MS,
   });
 
   const items = queueQuery.data?.items ?? [];
@@ -216,6 +220,7 @@ export function DashboardGateQueuePage() {
         current?.id === variables.checkId ? null : current,
       );
       void queryClient.invalidateQueries({ queryKey: GATE_QUEUE_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: DASHBOARD_OVERVIEW_QUERY_KEY });
     },
     onError: (err, variables) => {
       if (
@@ -261,7 +266,7 @@ export function DashboardGateQueuePage() {
           <h2 className="apple-display text-lg font-bold">Masuk Diperlukan</h2>
         </div>
         <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Silakan masuk sebagai Petugas Gate atau Tim HSSE untuk meninjau antrean cek APD.
+          Silakan masuk sebagai Petugas Gate, Tim HSSE, atau Safety Committee untuk membuka Dashboard K3.
           {IS_DEMO_SIM_ENABLED
             ? " Anda juga dapat memilih peran Gate atau HSSE pada header di atas."
             : ""}
@@ -273,19 +278,18 @@ export function DashboardGateQueuePage() {
     );
   }
 
-  if (!canReviewQueue) {
+  if (!canAccessDashboard) {
     return (
       <GlassCard padding="lg" className="space-y-3">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5" style={{ color: "var(--k3-danger)" }} />
           <h2 className="apple-display text-lg font-bold">
-            Akses Khusus Petugas Gate &amp; Tim HSSE
+            Akses khusus Dashboard K3
           </h2>
         </div>
         <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Akun aktif saat ini adalah <strong>{user.name}</strong> ({user.role}). Panel{" "}
-          <strong>Cek APD perlu ditinjau</strong> hanya dapat diakses oleh Petugas Gate atau Tim
-          HSSE.
+          Akun aktif saat ini adalah <strong>{user.name}</strong> ({user.role}). Dashboard K3
+          hanya dapat diakses oleh Petugas Gate, Tim HSSE, dan Safety Committee.
           {IS_DEMO_SIM_ENABLED
             ? " Gunakan tombol Gate atau HSSE di bilah atas untuk beralih."
             : ""}
@@ -313,8 +317,16 @@ export function DashboardGateQueuePage() {
     <div className="space-y-6">
       <DashboardStopWorkBanner isHsse={isHsse} />
 
-      <DashboardReportQueuePanel isHsse={isHsse} />
+      {overview.isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Memuat ringkasan Dashboard K3…</p>}
+      {overview.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Ringkasan Dashboard K3 gagal diperbarui.</p>}
+      <DashboardKpiStrip kpis={overview.data?.kpis} />
+      <DashboardWeatherPanel key={user.id} isHsse={isHsse} gustKnotsAlert={calibration?.gustKnotsAlert} />
+      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+        <DashboardDangerZonePanel zones={overview.data?.dangerZones} chronology={overview.data?.incidentChronologies90d} />
+        <DashboardHeatmapPanel zones={overview.data?.heatmapZones} />
+      </div>
 
+      {canReviewQueue && (
       <section aria-label="Cek APD perlu ditinjau" className="space-y-5">
       <GlassCard padding="lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -850,6 +862,12 @@ export function DashboardGateQueuePage() {
         </Dialog.Portal>
       </Dialog.Root>
       </section>
+      )}
+
+      <DashboardReportQueuePanel isHsse={isHsse} />
+      <DashboardCsmsLeaderboard coachingThreshold={calibration?.csmsInductionMinPct} />
+      <DashboardAppealsPanel reviewerId={isHsse || user.role === "safety_committee" ? user.id : undefined} isHsse={isHsse} />
+      <DashboardInductionEditor key={user.id} drafts={overview.data?.inductionDrafts} isHsse={isHsse} />
     </div>
   );
 }
