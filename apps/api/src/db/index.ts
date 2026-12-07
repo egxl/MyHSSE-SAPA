@@ -1,8 +1,12 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import * as schema from "./schema";
 
-export function createDb(dbPath = "./data/sapa.db") {
-  const sqlite = new Database(dbPath);
-  return drizzle(sqlite, { schema });
+/**
+ * Wraps a Cloudflare D1 binding with Drizzle ORM and the SAPA schema.
+ */
+export function createD1(d1: D1Database): DrizzleD1Database<typeof schema> {
+  return drizzle(d1, { schema });
 }
+
+export type Database = DrizzleD1Database<typeof schema>;
+export { schema };
