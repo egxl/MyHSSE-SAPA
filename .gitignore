@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.*
+!apps/web/.env.production
 *.db
 *.sqlite
 *.sqlite*
