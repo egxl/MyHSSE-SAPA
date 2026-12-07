@@ -97,6 +97,9 @@ export const CURRENT_USER_QUERY_KEY = ["auth", "me"] as const;
 
 const LAST_WORKER_STORAGE_KEY = "sapa-sim-last-worker";
 export const DEFAULT_WORKER_MYHSSE_ID = "MH-27-04812";
+const LAST_OFFICER_STORAGE_KEY = "sapa-sim-last-officer";
+export const DEFAULT_OFFICER_MYHSSE_ID = "GATE-01";
+export const DEFAULT_INDUCTION_YOUTUBE_URL = "https://www.youtube.com/watch?v=YEbokogcmRw";
 
 export function getLastWorkerMyhsseId(): string {
   if (typeof window === "undefined") {
@@ -114,6 +117,55 @@ export function setLastWorkerMyhsseId(myhsseId: string): void {
   if (trimmed.length > 0) {
     window.localStorage.setItem(LAST_WORKER_STORAGE_KEY, trimmed);
   }
+}
+
+export function getLastOfficerMyhsseId(): string {
+  if (typeof window === "undefined") {
+    return DEFAULT_OFFICER_MYHSSE_ID;
+  }
+  const stored = window.localStorage.getItem(LAST_OFFICER_STORAGE_KEY);
+  return stored && stored.trim().length > 0 ? stored : DEFAULT_OFFICER_MYHSSE_ID;
+}
+
+export function setLastOfficerMyhsseId(myhsseId: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const trimmed = myhsseId.trim();
+  if (trimmed.length > 0) {
+    window.localStorage.setItem(LAST_OFFICER_STORAGE_KEY, trimmed);
+  }
+}
+
+export function getYouTubeEmbedUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+  let videoId: string | null = null;
+
+  if (host === "youtu.be") {
+    videoId = parsed.pathname.split("/").filter(Boolean)[0] ?? null;
+  } else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+    if (parsed.pathname === "/watch") {
+      videoId = parsed.searchParams.get("v");
+    } else if (parsed.pathname.startsWith("/embed/") || parsed.pathname.startsWith("/shorts/")) {
+      videoId = parsed.pathname.split("/")[2] ?? null;
+    }
+  }
+
+  if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    return null;
+  }
+
+  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&enablejsapi=1`;
 }
 
 export function getPostLoginRoute(user: PublicUser): string {
@@ -144,6 +196,8 @@ export function useCurrentUser(refetchInterval: number | false = false) {
         const data = await apiFetch<{ user: PublicUser }>("/api/auth/me");
         if (data.user.role === "worker") {
           setLastWorkerMyhsseId(data.user.myhsseId);
+        } else {
+          setLastOfficerMyhsseId(data.user.myhsseId);
         }
         return data.user;
       } catch (err) {
@@ -184,6 +238,8 @@ export function useLogin() {
     onSuccess: (data) => {
       if (data.user.role === "worker") {
         setLastWorkerMyhsseId(data.user.myhsseId);
+      } else {
+        setLastOfficerMyhsseId(data.user.myhsseId);
       }
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, data.user);
       void queryClient.invalidateQueries();
@@ -230,6 +286,8 @@ export function useDemoSwitch() {
     onSuccess: (data) => {
       if (data.user.role === "worker") {
         setLastWorkerMyhsseId(data.user.myhsseId);
+      } else {
+        setLastOfficerMyhsseId(data.user.myhsseId);
       }
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, data.user);
       void queryClient.invalidateQueries();

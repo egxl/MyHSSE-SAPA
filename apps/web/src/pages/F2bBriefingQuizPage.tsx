@@ -5,15 +5,23 @@ import {
   CheckCircle2,
   CloudRainWind,
   HelpCircle,
-  Pause,
-  Play,
   ShieldAlert,
   ShieldCheck,
+  SkipForward,
   Video,
   Wind,
 } from "lucide-react";
 import type { AccessStatus } from "@sapa/shared";
-import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useCurrentUser, type WeatherInfoK3Response } from "../lib/api";
+import {
+  ApiError,
+  CURRENT_USER_QUERY_KEY,
+  DEFAULT_INDUCTION_YOUTUBE_URL,
+  IS_DEMO_SIM_ENABLED,
+  apiFetch,
+  getYouTubeEmbedUrl,
+  useCurrentUser,
+  type WeatherInfoK3Response,
+} from "../lib/api";
 import { AppleButton, GlassCard, StatusLabel } from "../ui/primitives";
 
 interface QuizQuestion {
@@ -60,8 +68,6 @@ interface F2bCompleteResponse {
   accessStatus: AccessStatus;
 }
 
-const FALLBACK_SIM_DURATION_SEC = 5;
-
 function withVideoPosterFrame(url: string): string {
   return url.includes("#") ? url : `${url}#t=0.1`;
 }
@@ -81,11 +87,10 @@ export function F2bBriefingQuizPage() {
 
   const [weatherAck, setWeatherAck] = useState(false);
   const [videoFallbackMode, setVideoFallbackMode] = useState(false);
-  const [simPlaying, setSimPlaying] = useState(false);
-  const [simElapsedSec, setSimElapsedSec] = useState(0);
   const [videoCompleted, setVideoCompleted] = useState(false);
   const maxWatchedRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [wrongIds, setWrongIds] = useState<Record<string, boolean>>({});
@@ -98,22 +103,36 @@ export function F2bBriefingQuizPage() {
   });
 
   useEffect(() => {
-    if (!videoFallbackMode || !simPlaying || videoCompleted) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSimElapsedSec((prev) => {
-        const next = prev + 1;
-        if (next >= FALLBACK_SIM_DURATION_SEC) {
+    const handleMessage = (event: MessageEvent) => {
+      if (
+        !event.origin.includes("youtube.com") &&
+        !event.origin.includes("youtube-nocookie.com")
+      ) {
+        return;
+      }
+      if (typeof event.data !== "string") return;
+      try {
+        const parsed = JSON.parse(event.data) as {
+          event?: string;
+          info?: number | { playerState?: number };
+        };
+        const ended =
+          (parsed.event === "onStateChange" && parsed.info === 0) ||
+          (parsed.event === "infoDelivery" &&
+            typeof parsed.info === "object" &&
+            parsed.info !== null &&
+            parsed.info.playerState === 0);
+        if (ended) {
           setVideoCompleted(true);
-          setSimPlaying(false);
-          return FALLBACK_SIM_DURATION_SEC;
         }
-        return next;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [simPlaying, videoCompleted, videoFallbackMode]);
+      } catch {
+        // ignore non-JSON messages
+      }
+    };
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
 
   const completeMutation = useMutation({
     mutationFn: (payload: {
@@ -271,10 +290,11 @@ export function F2bBriefingQuizPage() {
   };
 
   const allAnswered = quiz.length > 0 && quiz.every((q) => typeof answers[q.id] === "number");
-  const simProgressPct = Math.min(
-    100,
-    Math.round((simElapsedSec / FALLBACK_SIM_DURATION_SEC) * 100),
-  );
+  const youtubeEmbedUrl =
+    getYouTubeEmbedUrl(activeModule?.videoUrl ?? "") ??
+    (videoFallbackMode || !activeModule?.videoUrl
+      ? getYouTubeEmbedUrl(DEFAULT_INDUCTION_YOUTUBE_URL)
+      : null);
 
   return (
     <div className="space-y-5">
@@ -390,7 +410,7 @@ export function F2bBriefingQuizPage() {
           ) : null}
         </div>
 
-        {!videoFallbackMode && activeModule?.videoUrl ? (
+        {!youtubeEmbedUrl && activeModule?.videoUrl ? (
           <video
             ref={videoRef}
             src={withVideoPosterFrame(activeModule.videoUrl)}
@@ -412,42 +432,47 @@ export function F2bBriefingQuizPage() {
             onEnded={() => setVideoCompleted(true)}
             className="aspect-video w-full rounded-xl bg-black object-contain"
           />
-        ) : (
-          <div className="rounded-xl bg-[var(--fill)] p-4 space-y-3">
-            <div className="flex items-center justify-between type-footnote">
-              <span className="font-semibold">Briefing Video Terpandu (Tidak Dapat Dilewati)</span>
-              <span className="apple-tabular" style={{ color: "var(--text-secondary)" }}>
-                {simElapsedSec}s / {FALLBACK_SIM_DURATION_SEC}s
-              </span>
-            </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: "var(--bg-surface)" }}
-            >
-              <div
-                className="h-full transition-all duration-300"
-                style={{
-                  width: `${simProgressPct}%`,
-                  backgroundColor: videoCompleted ? "var(--k3-safe)" : "var(--tint-primary)",
-                }}
-              />
-            </div>
-            {!videoCompleted ? (
-              <AppleButton
-                variant={simPlaying ? "secondary" : "primary"}
-                size="sm"
-                onClick={() => setSimPlaying((p) => !p)}
-              >
-                {simPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                <span>{simPlaying ? "Jeda Video" : "Putar Video Induksi"}</span>
-              </AppleButton>
-            ) : (
+        ) : youtubeEmbedUrl ? (
+          <div className="space-y-3">
+            <iframe
+              ref={iframeRef}
+              src={youtubeEmbedUrl}
+              title={activeModule?.title ?? "Video Induksi Keselamatan"}
+              className="aspect-video w-full rounded-xl bg-black"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              onLoad={() => {
+                iframeRef.current?.contentWindow?.postMessage(
+                  JSON.stringify({ event: "listening" }),
+                  "*",
+                );
+              }}
+            />
+            {videoCompleted ? (
               <p className="type-footnote font-semibold" style={{ color: "var(--k3-safe)" }}>
                 Video induksi selesai ditonton. Silakan jawab kuis di bawah.
               </p>
+            ) : IS_DEMO_SIM_ENABLED ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
+                  Tonton video induksi atau lewati untuk melanjutkan demo.
+                </p>
+                <AppleButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setVideoCompleted(true)}
+                >
+                  <SkipForward className="h-4 w-4" />
+                  <span>Lewati Video (Demo)</span>
+                </AppleButton>
+              </div>
+            ) : (
+              <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
+                Tonton video hingga selesai untuk membuka pengaktifan akses.
+              </p>
             )}
           </div>
-        )}
+        ) : null}
       </GlassCard>
 
       <GlassCard className="space-y-4">

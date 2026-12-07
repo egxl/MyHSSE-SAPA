@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, RotateCcw, Shield, UserCheck, X } from "lucide-react";
+import { Check, LogIn, RotateCcw, Shield, UserCheck, X } from "lucide-react";
 import type { UserRole } from "@sapa/shared";
 import {
   getPostLoginRoute,
@@ -230,53 +230,63 @@ export function SimulatorSheet({
             </div>
           ) : null}
 
-          <section className="mt-5">
+          <section className="mt-5 space-y-3">
             <SectionHeader as="h3">Ganti Akun Demo</SectionHeader>
-            <GlassCard inset style={{ backgroundColor: "var(--fill)" }}>
-              {DEMO_ACCOUNTS.map((account) => {
-                const isActiveAccount = user?.myhsseId === account.myhsseId;
-                return (
-                  <button
-                    key={account.myhsseId}
-                    type="button"
-                    disabled={demoSwitch.isPending || zoneExit.isPending}
-                    onClick={() => handleSelectAccount(account.myhsseId)}
-                    className="apple-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer disabled:opacity-60"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                        style={{
-                          backgroundColor: isActiveAccount ? "var(--tint-primary)" : "var(--bg-surface)",
-                          color: isActiveAccount ? "var(--text-on-tint)" : "var(--text-secondary)",
-                        }}
+            {[
+              { title: "Aplikasi Pekerja (Mobile)", accounts: DEMO_ACCOUNTS.filter((a) => a.role === "worker") },
+              { title: "Dashboard K3 (Petugas & HSSE)", accounts: DEMO_ACCOUNTS.filter((a) => a.role !== "worker") },
+            ].map((group) => (
+              <div key={group.title} className="space-y-1.5">
+                <p className="px-1 type-caption font-semibold uppercase tracking-wide" style={{ color: "var(--text-secondary)" }}>
+                  {group.title}
+                </p>
+                <GlassCard inset style={{ backgroundColor: "var(--fill)" }}>
+                  {group.accounts.map((account) => {
+                    const isActiveAccount = user?.myhsseId === account.myhsseId;
+                    return (
+                      <button
+                        key={account.myhsseId}
+                        type="button"
+                        disabled={demoSwitch.isPending || zoneExit.isPending}
+                        onClick={() => handleSelectAccount(account.myhsseId)}
+                        className="apple-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer disabled:opacity-60"
                       >
-                        {account.myhsseId === "HSSE-01" ? (
-                          <Shield className="h-4 w-4" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                            style={{
+                              backgroundColor: isActiveAccount ? "var(--tint-primary)" : "var(--bg-surface)",
+                              color: isActiveAccount ? "var(--text-on-tint)" : "var(--text-secondary)",
+                            }}
+                          >
+                            {account.myhsseId === "HSSE-01" ? (
+                              <Shield className="h-4 w-4" />
+                            ) : (
+                              <UserCheck className="h-4 w-4" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate type-subhead font-semibold" style={{ color: "var(--text-primary)" }}>
+                              {account.label}
+                            </p>
+                            <p className="truncate type-footnote" style={{ color: "var(--text-secondary)" }}>
+                              {account.subtitle} · {account.myhsseId}
+                            </p>
+                          </div>
+                        </div>
+                        {isActiveAccount ? (
+                          <Check className="h-4 w-4 shrink-0" style={{ color: "var(--tint-primary)" }} />
                         ) : (
-                          <UserCheck className="h-4 w-4" />
+                          <span className="type-footnote shrink-0" style={{ color: "var(--text-secondary)" }}>
+                            {account.roleLabel}
+                          </span>
                         )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate type-subhead font-semibold" style={{ color: "var(--text-primary)" }}>
-                          {account.label}
-                        </p>
-                        <p className="truncate type-footnote" style={{ color: "var(--text-secondary)" }}>
-                          {account.subtitle} · {account.myhsseId}
-                        </p>
-                      </div>
-                    </div>
-                    {isActiveAccount ? (
-                      <Check className="h-4 w-4 shrink-0" style={{ color: "var(--tint-primary)" }} />
-                    ) : (
-                      <span className="type-footnote shrink-0" style={{ color: "var(--text-secondary)" }}>
-                        {account.roleLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </GlassCard>
+                      </button>
+                    );
+                  })}
+                </GlassCard>
+              </div>
+            ))}
             {demoSwitch.isError ? (
               <p className="mt-2 type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
                 Gagal beralih akun: {demoSwitch.error.message}
@@ -378,21 +388,34 @@ export function SimulatorSheet({
           </section>
 
           <div className="mt-5 flex items-center justify-between gap-2 pt-2">
-            <AppleButton
-              variant="secondary"
-              size="sm"
-              loading={demoReset.isPending}
-              disabled={zoneExit.isPending}
-              onClick={() => demoReset.mutate(undefined, {
-                onSuccess: () => {
-                  resetSimState();
-                  zoneExit.reset();
-                },
-              })}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Demo</span>
-            </AppleButton>
+            <div className="flex items-center gap-2">
+              <AppleButton
+                variant="secondary"
+                size="sm"
+                loading={demoReset.isPending}
+                disabled={zoneExit.isPending}
+                onClick={() => demoReset.mutate(undefined, {
+                  onSuccess: () => {
+                    resetSimState();
+                    zoneExit.reset();
+                  },
+                })}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset Demo</span>
+              </AppleButton>
+              <AppleButton
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  navigate("/login");
+                }}
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Halaman Masuk</span>
+              </AppleButton>
+            </div>
 
             <AppleButton variant="primary" size="sm" onClick={() => onOpenChange(false)}>
               Selesai

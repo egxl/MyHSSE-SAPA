@@ -181,7 +181,7 @@ export async function seedDemoDatabase(db: DrizzleD1Database<typeof schema>): Pr
       {
         id: "mod-active-01",
         title: "Keselamatan Area Alat Berat & Titik Buta RTG",
-        videoUrl: "/assets/induction-rtg-safety.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=YEbokogcmRw",
         durationSec: 150,
         status: "active",
         sourceClusterNote: "Kluster laporan area Lapangan C & Blok C3",
@@ -228,7 +228,7 @@ export async function seedDemoDatabase(db: DrizzleD1Database<typeof schema>): Pr
       {
         id: "mod-draft-01",
         title: "Kepatuhan Rompi Reflektif & Helm di Blok C3",
-        videoUrl: "/assets/induction-apd-blokc3.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=YEbokogcmRw",
         durationSec: 120,
         status: "draft",
         sourceClusterNote: "9 laporan APD tervalidasi minggu ini di Blok C3",

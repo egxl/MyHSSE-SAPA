@@ -4,7 +4,7 @@ import type { SanctionLevel, SanctionSeverity } from "@sapa/shared";
 import { Clock, ShieldAlert } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { CameraCapture } from "../components/CameraCapture";
-import { ApiError, apiFetch, useCurrentUser, useMySanctions, useSubmitAppeal, useZones, type MySanction, type SanctionAppeal } from "../lib/api";
+import { ApiError, apiFetch, getYouTubeEmbedUrl, useCurrentUser, useMySanctions, useSubmitAppeal, useZones, type MySanction, type SanctionAppeal } from "../lib/api";
 import { AppleButton, GlassCard, StatusLabel } from "../ui/primitives";
 import { formatK3Time, reportCategoryLabel } from "./InfoK3Page";
 
@@ -213,15 +213,26 @@ function CoachingModules() {
         {modules.data?.map((module) => (
           <details key={module.id} className="space-y-3 rounded-xl bg-[var(--fill)] p-3 type-subhead">
             <summary className="cursor-pointer font-semibold">{module.title}</summary>
-            {module.videoUrl && (
-              <video
-                controls
-                preload="metadata"
-                src={module.videoUrl.includes("#") ? module.videoUrl : `${module.videoUrl}#t=0.1`}
-                aria-label={module.title}
-                className="aspect-video w-full rounded-xl bg-black object-contain"
-              />
-            )}
+            {module.videoUrl && (() => {
+              const youtubeEmbedUrl = getYouTubeEmbedUrl(module.videoUrl);
+              return youtubeEmbedUrl ? (
+                <iframe
+                  src={youtubeEmbedUrl}
+                  title={module.title}
+                  className="aspect-video w-full rounded-xl bg-black"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <video
+                  controls
+                  preload="metadata"
+                  src={module.videoUrl.includes("#") ? module.videoUrl : `${module.videoUrl}#t=0.1`}
+                  aria-label={module.title}
+                  className="aspect-video w-full rounded-xl bg-black object-contain"
+                />
+              );
+            })()}
             <ul className="space-y-2">
               {module.quiz.map((item) => (
                 <li key={item.id}>
