@@ -110,6 +110,48 @@ export function useCurrentUser() {
   };
 }
 
+export interface LoginPayload {
+  myhsseId: string;
+  pin: string;
+}
+
+/**
+ * Authenticates a user via `POST /api/auth/login`.
+ */
+export function useLogin() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: LoginPayload) =>
+      apiFetch<{ user: PublicUser }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(CURRENT_USER_QUERY_KEY, data.user);
+      void queryClient.invalidateQueries();
+    },
+  });
+}
+
+/**
+ * Clears the active session cookie via `POST /api/auth/logout`.
+ */
+export function useLogout() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ ok: boolean }>("/api/auth/logout", {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      queryClient.setQueryData(CURRENT_USER_QUERY_KEY, null);
+      void queryClient.invalidateQueries();
+    },
+  });
+}
+
 export interface DemoSwitchPayload {
   myhsseId?: string;
   role?: UserRole;
