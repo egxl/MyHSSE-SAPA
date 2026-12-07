@@ -82,7 +82,9 @@ export function F2aPpeCheckPage() {
   const { preset } = useSimPreset();
 
   const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
+  const [selfieSimulated, setSelfieSimulated] = useState(false);
   const [bootsDataUrl, setBootsDataUrl] = useState<string | null>(null);
+  const [bootsSimulated, setBootsSimulated] = useState(false);
   const [helmetChecked, setHelmetChecked] = useState(true);
   const [vestChecked, setVestChecked] = useState(true);
   const [bootsChecked, setBootsChecked] = useState(true);
@@ -110,8 +112,10 @@ export function F2aPpeCheckPage() {
   });
 
   const ppeMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<PpeCheckResponse>("/api/induction/ppe-check", {
+    mutationFn: () => {
+      const usedSimulatedPhoto = selfieSimulated || bootsSimulated;
+      const effectivePreset: SimAiPreset = usedSimulatedPhoto ? "lolos" : preset;
+      return apiFetch<PpeCheckResponse>("/api/induction/ppe-check", {
         method: "POST",
         body: JSON.stringify({
           selfieDataUrl,
@@ -123,9 +127,10 @@ export function F2aPpeCheckPage() {
             boots: bootsChecked,
           },
           declarationAccepted: true,
-          ...(IS_DEMO_SIM_ENABLED ? { simScores: SIM_SCORES_BY_PRESET[preset] } : {}),
+          ...(IS_DEMO_SIM_ENABLED ? { simScores: SIM_SCORES_BY_PRESET[effectivePreset] } : {}),
         }),
-      }),
+      });
+    },
     onSuccess: (data) => {
       setRetakeMode(false);
       void queryClient.invalidateQueries({ queryKey: ["induction", "status"] });
@@ -200,7 +205,9 @@ export function F2aPpeCheckPage() {
 
   const handleResetForRetake = () => {
     setSelfieDataUrl(null);
+    setSelfieSimulated(false);
     setBootsDataUrl(null);
+    setBootsSimulated(false);
     setIncompleteAlert(null);
     setWaitingSessionId(null);
     setRetakeMode(true);
@@ -408,11 +415,15 @@ export function F2aPpeCheckPage() {
           facingMode="user"
           guide="selfie"
           value={selfieDataUrl}
-          onCapture={(url) => {
+          onCapture={(url, meta) => {
             setSelfieDataUrl(url);
+            setSelfieSimulated(Boolean(meta?.simulated));
             setIncompleteAlert(null);
           }}
-          onClear={() => setSelfieDataUrl(null)}
+          onClear={() => {
+            setSelfieDataUrl(null);
+            setSelfieSimulated(false);
+          }}
           simulationLabel="F2a Selfie + Helm + Rompi"
           disabled={ppeMutation.isPending}
         />
@@ -423,11 +434,15 @@ export function F2aPpeCheckPage() {
           facingMode="environment"
           guide="boots"
           value={bootsDataUrl}
-          onCapture={(url) => {
+          onCapture={(url, meta) => {
             setBootsDataUrl(url);
+            setBootsSimulated(Boolean(meta?.simulated));
             setIncompleteAlert(null);
           }}
-          onClear={() => setBootsDataUrl(null)}
+          onClear={() => {
+            setBootsDataUrl(null);
+            setBootsSimulated(false);
+          }}
           simulationLabel="F2a Sepatu Safety"
           disabled={ppeMutation.isPending}
         />

@@ -5,13 +5,17 @@ import { AppleButton } from "../ui/primitives";
 const MAX_DIMENSION_PX = 480;
 const MAX_PHOTO_BYTES = 51_200; // 50 KB
 
+export interface CameraCaptureMeta {
+  simulated: boolean;
+}
+
 export interface CameraCaptureProps {
   label: string;
   hint?: string;
   facingMode?: "user" | "environment";
   guide?: "selfie" | "boots" | "none";
   value: string | null;
-  onCapture: (dataUrl: string) => void;
+  onCapture: (dataUrl: string, meta?: CameraCaptureMeta) => void;
   onClear?: () => void;
   simulationLabel?: string;
   disabled?: boolean;
@@ -231,7 +235,7 @@ export function CameraCapture({
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
       const fallback = buildSimulatedJpeg(simulationLabel ?? label);
-      onCapture(fallback);
+      onCapture(fallback, { simulated: true });
       stopStream();
       return;
     }
@@ -253,13 +257,13 @@ export function CameraCapture({
 
     ctx.drawImage(video, 0, 0, width, height);
     const dataUrl = compressCanvasToJpeg(canvas);
-    onCapture(dataUrl);
+    onCapture(dataUrl, { simulated: false });
     stopStream();
   };
 
   const handleUseSimulation = () => {
     const dataUrl = buildSimulatedJpeg(simulationLabel ?? label);
-    onCapture(dataUrl);
+    onCapture(dataUrl, { simulated: true });
     stopStream();
   };
 
