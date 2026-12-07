@@ -12,6 +12,25 @@ export type PpeAiOutcome = z.infer<typeof PpeAiOutcomeSchema>;
 export const TierNameSchema = z.enum(["Bronze", "Silver", "Gold", "Platinum"]);
 export type TierName = z.infer<typeof TierNameSchema>;
 
+export const ReportCategorySchema = z.enum([
+  "ppe_incomplete",
+  "tool_lane_walk",
+  "phone_headset",
+  "near_miss",
+]);
+export type ReportCategory = z.infer<typeof ReportCategorySchema>;
+
+export const StopWorkHazardTypeSchema = z.enum([
+  "blind_spot",
+  "unstable_load",
+  "severe_weather",
+  "other_life_threat",
+]);
+export type StopWorkHazardType = z.infer<typeof StopWorkHazardTypeSchema>;
+
+export const ReportDecisionSchema = z.enum(["valid", "invalid", "fake"]);
+export type ReportDecision = z.infer<typeof ReportDecisionSchema>;
+
 export const PpeScoresSchema = z.object({
   face: z.number().min(0).max(1),
   helmet: z.number().min(0).max(1),
