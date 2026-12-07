@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AccessStatus, PpeAiOutcome, UserRole } from "@sapa/shared";
+import type {
+  AccessStatus,
+  PpeAiOutcome,
+  ReportCategory,
+  ReportDecision,
+  StopWorkHazardType,
+  UserRole,
+} from "@sapa/shared";
 
 /**
  * Enables the demo simulator UI in local Vite dev or when `VITE_ENABLE_DEMO_SIM="true"`.
@@ -244,5 +251,180 @@ export function useSimPreset() {
     preset,
     outcome: PRESET_TO_OUTCOME[preset],
     setPreset,
+  };
+}
+
+export interface ZoneItem {
+  id: string;
+  code: string;
+  name: string;
+  isToolZone: boolean;
+}
+
+export interface ZonePingResponse {
+  recorded: boolean;
+  zone: ZoneItem;
+  recordedAt: string;
+  headsetWarning: boolean;
+  focusMissionFailedReason: string | null;
+}
+
+export interface ZoneExitResponse {
+  exited: boolean;
+  alreadyExited: boolean;
+  sessionId: string;
+  exitedAt: string | null;
+  focusMissionPassed?: boolean;
+  pointsAwarded: number;
+  accessStatus: AccessStatus;
+}
+
+export interface ReportSummary {
+  id: string;
+  clientId: string;
+  reporterId: string;
+  isAnonymous: boolean;
+  reportedTargetUserId: string | null;
+  incidentTime: string;
+  zoneId: string;
+  category: ReportCategory;
+  description: string;
+  hasPhoto: boolean;
+  mergedGroupId: string | null;
+  status: "pending" | ReportDecision;
+  isLateShift: boolean;
+  sanctionSeverity: "light" | "medium" | "heavy" | null;
+  safeWayTip: string | null;
+  validatedBy: string | null;
+  validatedAt: string | null;
+}
+
+export interface SubmitReportResponse {
+  report: ReportSummary;
+  deduplicated: boolean;
+}
+
+export interface StopWorkSummary {
+  id: string;
+  clientId: string;
+  reporterId: string;
+  zoneId: string;
+  hazardType: StopWorkHazardType;
+  gpsDetected: boolean;
+  status: "active" | "cleared" | "validated" | "unvalidated";
+  createdAt: string;
+  clearedBy: string | null;
+  clearedAt: string | null;
+  validatedBy: string | null;
+  validatedAt: string | null;
+}
+
+export interface SubmitStopWorkResponse {
+  event: StopWorkSummary;
+  deduplicated: boolean;
+}
+
+export function useZones(enabled = true) {
+  return useQuery({
+    queryKey: ["zones"],
+    queryFn: async () => (await apiFetch<{ zones: ZoneItem[] }>("/api/zones")).zones,
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+export function useZonePing() {
+  return useMutation({
+    scope: { id: "zone-presence" },
+    networkMode: "always",
+    mutationFn: (payload: {
+      zoneId: string;
+      openedInOperatingZone: boolean;
+      headsetConnected: boolean;
+    }) =>
+      apiFetch<ZonePingResponse>("/api/zones/ping", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  });
+}
+
+export function useZoneExit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: "zone-presence" },
+    networkMode: "always",
+    mutationFn: () => apiFetch<ZoneExitResponse>("/api/zones/exit", { method: "POST" }),
+    onSuccess: ({ accessStatus }) => {
+      queryClient.setQueryData<PublicUser | null>(CURRENT_USER_QUERY_KEY, (user) =>
+        user ? { ...user, accessStatus } : user,
+      );
+      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+    },
+  });
+}
+
+interface SimState {
+  zoneId: string;
+  isMoving: boolean;
+  headsetConnected: boolean;
+}
+
+const SIM_STATE_STORAGE_KEY = "sapa-sim-state";
+const SIM_STATE_EVENT = "sapa:sim-state-change";
+const DEFAULT_SIM_STATE: SimState = {
+  zoneId: "zone-gate-1",
+  isMoving: false,
+  headsetConnected: false,
+};
+
+function readStoredSimState(): SimState {
+  try {
+    const stored: Partial<SimState> | null = JSON.parse(
+      window.localStorage.getItem(SIM_STATE_STORAGE_KEY) ?? "null",
+    );
+    return {
+      zoneId: typeof stored?.zoneId === "string" && stored.zoneId
+        ? stored.zoneId
+        : DEFAULT_SIM_STATE.zoneId,
+      isMoving: stored?.isMoving === true,
+      headsetConnected: stored?.headsetConnected === true,
+    };
+  } catch {
+    return DEFAULT_SIM_STATE;
+  }
+}
+
+export function useSimState() {
+  const simPreset = useSimPreset();
+  const { setPreset } = simPreset;
+  const [state, setState] = useState(readStoredSimState);
+
+  useEffect(() => {
+    const sync = () => setState(readStoredSimState());
+    window.addEventListener(SIM_STATE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(SIM_STATE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const update = useCallback((patch: Partial<SimState>) => {
+    const next = { ...readStoredSimState(), ...patch };
+    window.localStorage.setItem(SIM_STATE_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(SIM_STATE_EVENT));
+  }, []);
+
+  return {
+    ...simPreset,
+    ...state,
+    setZoneId: (zoneId: string) => update({ zoneId }),
+    setIsMoving: (isMoving: boolean) => update({ isMoving }),
+    setHeadsetConnected: (headsetConnected: boolean) => update({ headsetConnected }),
+    resetSimState: () => {
+      update(DEFAULT_SIM_STATE);
+      setPreset("lolos");
+    },
   };
 }

@@ -6,7 +6,9 @@ import { DashboardGateQueuePage } from "./pages/DashboardGateQueuePage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
 import { F2aPpeCheckPage } from "./pages/F2aPpeCheckPage";
 import { F2bBriefingQuizPage } from "./pages/F2bBriefingQuizPage";
+import { LaporPage } from "./pages/LaporPage";
 import { LoginPage } from "./pages/LoginPage";
+import { StopWorkPage } from "./pages/StopWorkPage";
 import { DashboardShell } from "./shells/DashboardShell";
 import { WorkerShell } from "./shells/WorkerShell";
 import { AppleButton, GlassCard, StatusPill } from "./ui/primitives";
@@ -128,9 +130,9 @@ export function App() {
       <Route path="/worker" element={<WorkerShell />}>
         <Route index element={<BerandaSummary />} />
         <Route path="info" element={<WorkerPlaceholder title="Info K3" />} />
-        <Route path="lapor" element={<WorkerPlaceholder title="Lapor Bahaya" />} />
+        <Route path="lapor" element={<LaporPage />} />
         <Route path="peringkat" element={<WorkerPlaceholder title="Peringkat & Poin" />} />
-        <Route path="stop-work" element={<WorkerPlaceholder title="Stop Work Authority" />} />
+        <Route path="stop-work" element={<StopWorkPage />} />
       </Route>
 
       <Route path="/dashboard" element={<DashboardShell />}>

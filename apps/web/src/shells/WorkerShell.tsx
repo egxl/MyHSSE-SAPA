@@ -1,5 +1,5 @@
-import { useState, type ComponentType, type ReactNode } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { APP_NAME, type AccessStatus } from "@sapa/shared";
 import {
   AlertTriangle,
@@ -9,8 +9,11 @@ import {
   Home,
   Lock,
   SlidersHorizontal,
+  WifiOff,
 } from "lucide-react";
-import { IS_DEMO_SIM_ENABLED, useCurrentUser, type PublicUser } from "../lib/api";
+import { IS_DEMO_SIM_ENABLED, useCurrentUser, useSimState, useZones, type PublicUser } from "../lib/api";
+import { useOfflineQueueSync } from "../lib/offlineQueue";
+import { MotionLockOverlay } from "../components/MotionLockOverlay";
 import { SimulatorSheet } from "../components/SimulatorSheet";
 import { StatusPill, ThemeToggle } from "../ui/primitives";
 
@@ -74,9 +77,30 @@ export function WorkerShell({
   const { user: fetchedUser } = useCurrentUser();
   const activeUser = userProp !== undefined ? userProp : fetchedUser;
   const accessStatus: AccessStatus = activeUser?.accessStatus ?? "unverified";
+  const location = useLocation();
+  const { isOnline, pendingCount } = useOfflineQueueSync();
+  const { zoneId, isMoving, headsetConnected } = useSimState();
+  const { data: zones } = useZones(Boolean(activeUser));
+  const currentZone = zones?.find((zone) => zone.id === zoneId);
+  const showHeadsetWarning = Boolean(activeUser && headsetConnected && currentZone?.isToolZone);
+  const motionLocked = Boolean(activeUser && isMoving && location.pathname !== "/worker/stop-work");
 
   const [simOpen, setSimOpen] = useState(false);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (showHeadsetWarning) navigator.vibrate?.([220, 100, 220]);
+  }, [showHeadsetWarning]);
+
+  const headsetBanner = showHeadsetWarning && (
+    <div
+      role="alert"
+      className="flex items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--k3-danger-soft)] px-3 py-2.5 text-sm font-bold text-[var(--k3-danger)]"
+    >
+      <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+      Lepas headset sekarang
+    </div>
+  );
 
   return (
     <div
@@ -84,6 +108,7 @@ export function WorkerShell({
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
+        inert={motionLocked}
         className="apple-chrome sticky top-0 z-30 border-b"
         style={{ borderColor: "var(--border-subtle)" }}
       >
@@ -133,11 +158,22 @@ export function WorkerShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg flex-1 px-4 pt-4 pb-28">
+      <main inert={motionLocked} className="mx-auto w-full max-w-lg flex-1 px-4 pt-4 pb-28">
+        {!motionLocked && showHeadsetWarning && <div className="mb-3">{headsetBanner}</div>}
+        {(!isOnline || pendingCount > 0) && (
+          <div role="status" className="mb-3 mt-1 flex">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--k3-warn-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--k3-warn)]">
+              {!isOnline && <WifiOff aria-hidden="true" className="h-3.5 w-3.5" />}
+              {!isOnline && "Offline"}
+              {!isOnline && pendingCount > 0 && " · "}
+              {pendingCount > 0 && `${pendingCount} dalam antrean`}
+            </span>
+          </div>
+        )}
         {children ?? <Outlet />}
       </main>
 
-      {lockedNotice ? (
+      {lockedNotice && !motionLocked ? (
         <div
           role="status"
           className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-md px-4"
@@ -162,6 +198,7 @@ export function WorkerShell({
       ) : null}
 
       <nav
+        inert={motionLocked}
         aria-label="Navigasi Pekerja SAPA"
         className="apple-chrome fixed inset-x-0 bottom-0 z-30 border-t"
         style={{
@@ -227,6 +264,10 @@ export function WorkerShell({
           })}
         </div>
       </nav>
+
+      <MotionLockOverlay locked={motionLocked} onOpenSimulator={() => setSimOpen(true)}>
+        {headsetBanner}
+      </MotionLockOverlay>
 
       {IS_DEMO_SIM_ENABLED ? (
         <SimulatorSheet
