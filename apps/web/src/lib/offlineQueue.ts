@@ -103,24 +103,52 @@ export async function submitFieldAction(action: NewAction) {
 type Sender = (action: OfflineAction) => Promise<unknown>;
 let activeFlush: Promise<{ flushedCount: number }> | undefined;
 
+function isPermanentClientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 401 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
+
 async function sendQueuedActions(sender: Sender) {
   const db = await openQueue();
   let flushedCount = 0;
+  let changed = false;
   try {
-    const actions = await db.getAll("actions");
-    for (const { seq, action } of actions) {
-      try {
-        await sender(action);
-      } catch {
+    while (true) {
+      const actions = await db.getAll("actions");
+      if (actions.length === 0) {
         break;
       }
-      await db.delete("actions", seq!);
-      flushedCount += 1;
+      let blocked = false;
+      for (const { seq, action } of actions) {
+        try {
+          await sender(action);
+        } catch (error) {
+          if (isPermanentClientError(error)) {
+            await db.delete("actions", seq!);
+            changed = true;
+            continue;
+          }
+          blocked = true;
+          break;
+        }
+        await db.delete("actions", seq!);
+        flushedCount += 1;
+        changed = true;
+      }
+      if (blocked) {
+        break;
+      }
     }
     return { flushedCount };
   } finally {
     db.close();
-    if (flushedCount > 0) notifyQueueChange();
+    if (changed) notifyQueueChange();
   }
 }
 
