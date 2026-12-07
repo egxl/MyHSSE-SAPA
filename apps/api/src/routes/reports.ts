@@ -5,10 +5,11 @@ import {
   ReportDecisionSchema,
   computeReportPoints,
   shouldMergeReports,
+  suggestSanctionLevel,
   type CalibrationConfig,
   type ReportCategory,
 } from "@sapa/shared";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createD1, schema } from "../db";
 import { requireAuth, type AuthEnv } from "../middleware/auth";
@@ -16,6 +17,7 @@ import { requireAuth, type AuthEnv } from "../middleware/auth";
 const MAX_PHOTO_DATA_URL_BYTES = 100 * 1024;
 const PHOTO_DATA_URL_PATTERN = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 const USER_QUERY_CHUNK_SIZE = 80;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const SANCTION_SEVERITIES = ["light", "medium", "heavy"] as const;
 type SanctionSeverity = (typeof SANCTION_SEVERITIES)[number];
 
@@ -593,7 +595,9 @@ reportRoutes.post("/:id/validate", requireAuth(["hsse"]), async (c) => {
 
   const calibration = await loadCalibration(db);
   const reviewer = c.get("user");
-  const nowIso = new Date().toISOString();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const effectiveTargetUserId = reportedTargetUserId ?? anchor.reportedTargetUserId;
 
   const updateStmt = groupId
     ? c.env.DB.prepare(
@@ -634,6 +638,37 @@ reportRoutes.post("/:id/validate", requireAuth(["hsse"]), async (c) => {
       );
 
   const statements: D1PreparedStatement[] = [updateStmt];
+  if (decision === "valid" && effectiveTargetUserId && anchor.category !== "near_miss") {
+    // The linked report supplies the sanction's issuance time.
+    const [history] = await db.select({ total: count() })
+      .from(schema.sanctions)
+      .innerJoin(schema.reports, eq(schema.reports.id, schema.sanctions.reportId))
+      .where(and(
+        eq(schema.sanctions.userId, effectiveTargetUserId),
+        gte(schema.reports.validatedAt, new Date(now.getTime() - 90 * DAY_MS).toISOString()),
+      ));
+    const severity = sanctionSeverity ?? "light";
+    const { level, blockDays, pointDelta } = suggestSanctionLevel(severity, history.total, calibration);
+    const sanctionId = crypto.randomUUID();
+    const blockedUntil = blockDays ? new Date(now.getTime() + blockDays * DAY_MS).toISOString() : null;
+    statements.push(
+      // The insert immediately follows the report update and only runs for the winning validation.
+      c.env.DB.prepare(
+        `INSERT INTO sanctions (id, user_id, report_id, severity, level, block_days, blocked_until)
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
+      ).bind(sanctionId, effectiveTargetUserId, anchor.id, severity, level, blockDays, blockedUntil),
+      c.env.DB.prepare(
+        `INSERT INTO point_ledger (id, user_id, source_type, source_id, delta, occurred_at)
+         SELECT ?, user_id, 'violation', id, ?, ? FROM sanctions WHERE id = ?`,
+      ).bind(crypto.randomUUID(), pointDelta, nowIso, sanctionId),
+    );
+    if (level === "3_temp_block") {
+      statements.push(c.env.DB.prepare(
+        `UPDATE users SET access_status = 'blocked'
+         WHERE id = (SELECT user_id FROM sanctions WHERE id = ?)`,
+      ).bind(sanctionId));
+    }
+  }
   const pointsAwarded: Array<{ reportId: string; userId: string; delta: number }> = [];
 
   for (const report of pendingReports) {
