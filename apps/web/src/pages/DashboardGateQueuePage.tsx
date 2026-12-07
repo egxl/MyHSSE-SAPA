@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { DEFAULT_CALIBRATION } from "@sapa/shared";
+import { DashboardReportQueuePanel } from "../components/DashboardReportQueuePanel";
+import { DashboardStopWorkBanner } from "../components/DashboardStopWorkBanner";
 import { ApiError, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser } from "../lib/api";
 import { AppleButton, GlassCard } from "../ui/primitives";
 
@@ -305,9 +307,15 @@ export function DashboardGateQueuePage() {
   const activePendingCheckId = decideMutation.isPending
     ? decideMutation.variables?.checkId
     : null;
+  const isHsse = user.role === "hsse";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <DashboardStopWorkBanner isHsse={isHsse} />
+
+      <DashboardReportQueuePanel isHsse={isHsse} />
+
+      <section aria-label="Cek APD perlu ditinjau" className="space-y-5">
       <GlassCard padding="lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
@@ -841,6 +849,7 @@ export function DashboardGateQueuePage() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      </section>
     </div>
   );
 }
