@@ -5,7 +5,7 @@ import { getPlatformProxy } from "wrangler";
 import initSql from "../../drizzle/0000_init.sql?raw";
 import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
-import app, { type Env } from "../index";
+import app, { getSessionSecret, type Env } from "../index";
 import { signSessionCookie, verifySessionCookie } from "../lib/session";
 import { requireAuth } from "../middleware/auth";
 import { authRoutes } from "../routes/auth";
@@ -705,5 +705,167 @@ describe("Task 4: F1, F2a, F2b Induction & Gate APD Review Queue", () => {
       .where(eq(schema.pointLedger.userId, "user-budi"));
     expect(ledgerRows).toHaveLength(1);
     expect(ledgerRows[0]?.delta).toBe(10);
+  });
+
+  it("F1/F2a guard: ppe-check returns 403 F1_VERIFICATION_REQUIRED for unverified user; f1/verify returns 403 GATE_VERIFICATION_REQUIRED after 2 failures", async () => {
+    const jokoCookie = await loginAs("MH-27-04812");
+
+    const ppeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+        }),
+      },
+      baseEnv,
+    );
+    expect(ppeRes.status).toBe(403);
+    const ppeBody = (await ppeRes.json()) as { error: string };
+    expect(ppeBody.error).toBe("F1_VERIFICATION_REQUIRED");
+
+    for (let i = 0; i < 2; i += 1) {
+      const failRes = await app.request(
+        "/api/induction/f1/verify",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+          body: JSON.stringify({ uuPdpConsent: true, livenessPassed: false }),
+        },
+        baseEnv,
+      );
+      expect(failRes.status).toBe(200);
+    }
+
+    const retry3Res = await app.request(
+      "/api/induction/f1/verify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({ uuPdpConsent: true, livenessPassed: true }),
+      },
+      baseEnv,
+    );
+    expect(retry3Res.status).toBe(403);
+    const retry3Body = (await retry3Res.json()) as {
+      error: string;
+      escalatedToGate: boolean;
+    };
+    expect(retry3Body.error).toBe("GATE_VERIFICATION_REQUIRED");
+    expect(retry3Body.escalatedToGate).toBe(true);
+  });
+
+  it("F1 lookup: returns 403 FORBIDDEN when worker queries another worker's myhsseId, allows gate/hsse", async () => {
+    const jokoCookie = await loginAs("MH-27-04812");
+    const gateCookie = await loginAs("GATE-01");
+
+    const workerLookupRes = await app.request(
+      "/api/induction/f1/lookup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({ myhsseId: "MH-27-05104" }),
+      },
+      baseEnv,
+    );
+    expect(workerLookupRes.status).toBe(403);
+    const workerLookupBody = (await workerLookupRes.json()) as { error: string };
+    expect(workerLookupBody.error).toBe("FORBIDDEN");
+
+    const gateLookupRes = await app.request(
+      "/api/induction/f1/lookup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: gateCookie },
+        body: JSON.stringify({ myhsseId: "MH-27-05104" }),
+      },
+      baseEnv,
+    );
+    expect(gateLookupRes.status).toBe(200);
+  });
+
+  it("F2b complete: returns 409 SESSION_NOT_IN_PROGRESS for an exited or expired session", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+
+    const ppeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+          simScores: { face: 0.9, helmet: 0.9, vest: 0.9, boots: 0.9 },
+        }),
+      },
+      baseEnv,
+    );
+    expect(ppeRes.status).toBe(200);
+    const ppeBody = (await ppeRes.json()) as { sessionId: string };
+
+    const db = createD1(baseEnv.DB);
+    await db
+      .update(schema.inductionSessions)
+      .set({ status: "exited" })
+      .where(eq(schema.inductionSessions.id, ppeBody.sessionId));
+
+    const exitedRes = await app.request(
+      "/api/induction/f2b/complete",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          sessionId: ppeBody.sessionId,
+          weatherBriefingAck: true,
+          videoCompleted: true,
+          quizAnswers: [1, 1, 0],
+        }),
+      },
+      baseEnv,
+    );
+    expect(exitedRes.status).toBe(409);
+    const exitedBody = (await exitedRes.json()) as { error: string };
+    expect(exitedBody.error).toBe("SESSION_NOT_IN_PROGRESS");
+
+    await db
+      .update(schema.inductionSessions)
+      .set({ status: "expired" })
+      .where(eq(schema.inductionSessions.id, ppeBody.sessionId));
+
+    const expiredRes = await app.request(
+      "/api/induction/f2b/complete",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          sessionId: ppeBody.sessionId,
+          weatherBriefingAck: true,
+          videoCompleted: true,
+          quizAnswers: [1, 1, 0],
+        }),
+      },
+      baseEnv,
+    );
+    expect(expiredRes.status).toBe(409);
+    const expiredBody = (await expiredRes.json()) as { error: string };
+    expect(expiredBody.error).toBe("SESSION_NOT_IN_PROGRESS");
+  });
+
+  it("getSessionSecret throws when ENABLE_DEMO_SIM !== 'true' and SESSION_SECRET is unset", () => {
+    expect(() => getSessionSecret({ SESSION_SECRET: "", ENABLE_DEMO_SIM: "false" })).toThrow(
+      "SESSION_SECRET must be configured when ENABLE_DEMO_SIM is disabled",
+    );
+    expect(getSessionSecret({ SESSION_SECRET: "", ENABLE_DEMO_SIM: "true" })).toBe(
+      "dev-secret-change-in-prod",
+    );
+    expect(getSessionSecret({ SESSION_SECRET: TEST_SECRET, ENABLE_DEMO_SIM: "false" })).toBe(
+      TEST_SECRET,
+    );
   });
 });

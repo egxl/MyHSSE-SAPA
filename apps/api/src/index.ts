@@ -11,8 +11,16 @@ export type Env = {
   ENABLE_DEMO_SIM: string;
 };
 
-export function getSessionSecret(env: Pick<Env, "SESSION_SECRET">): string {
-  return env.SESSION_SECRET || "dev-secret-change-in-prod";
+export function getSessionSecret(
+  env: Pick<Env, "SESSION_SECRET" | "ENABLE_DEMO_SIM">,
+): string {
+  if (env.SESSION_SECRET) {
+    return env.SESSION_SECRET;
+  }
+  if (env.ENABLE_DEMO_SIM === "true") {
+    return "dev-secret-change-in-prod";
+  }
+  throw new Error("SESSION_SECRET must be configured when ENABLE_DEMO_SIM is disabled");
 }
 
 const app = new Hono<{ Bindings: Env }>();

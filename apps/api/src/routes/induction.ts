@@ -102,6 +102,7 @@ function isQuizAllCorrect(
 export const inductionRoutes = new Hono<AuthEnv>();
 
 inductionRoutes.post("/f1/lookup", requireAuth(), async (c) => {
+  const user = c.get("user");
   const raw = await readJsonBody(c);
   const myhsseId =
     raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).myhsseId === "string"
@@ -110,6 +111,16 @@ inductionRoutes.post("/f1/lookup", requireAuth(), async (c) => {
 
   if (!myhsseId) {
     return c.json({ error: "INVALID_INPUT" }, 400);
+  }
+
+  if (user.role === "worker" && myhsseId !== user.myhsseId) {
+    return c.json(
+      {
+        error: "FORBIDDEN",
+        message: "Pekerja hanya dapat melihat data ID miliknya sendiri.",
+      },
+      403,
+    );
   }
 
   const db = createD1(c.env.DB);
@@ -138,6 +149,19 @@ inductionRoutes.post("/f1/lookup", requireAuth(), async (c) => {
 });
 
 inductionRoutes.post("/f1/verify", requireAuth(), async (c) => {
+  const user = c.get("user");
+  if (user.faceFailCount >= 2 && user.accessStatus === "unverified") {
+    return c.json(
+      {
+        error: "GATE_VERIFICATION_REQUIRED",
+        escalatedToGate: true,
+        message:
+          "Verifikasi wajah otomatis gagal 2 kali. Silakan temui Petugas Gate untuk verifikasi manual.",
+      },
+      403,
+    );
+  }
+
   const raw = await readJsonBody(c);
   if (!raw || typeof raw !== "object") {
     return c.json({ error: "INVALID_INPUT" }, 400);
@@ -159,7 +183,6 @@ inductionRoutes.post("/f1/verify", requireAuth(), async (c) => {
     effectivePassed = body.simOutcome === "pass";
   }
 
-  const user = c.get("user");
   const db = createD1(c.env.DB);
   const nowIso = new Date().toISOString();
   const uuPdpConsentAt = user.uuPdpConsentAt ?? nowIso;
@@ -289,6 +312,15 @@ inductionRoutes.post("/ppe-check", requireAuth(), async (c) => {
   const user = c.get("user");
   if (user.accessStatus === "blocked") {
     return c.json({ error: "ACCESS_BLOCKED" }, 403);
+  }
+  if (user.accessStatus === "unverified" || !user.faceVerifiedAt) {
+    return c.json(
+      {
+        error: "F1_VERIFICATION_REQUIRED",
+        message: "Verifikasi identitas dan liveness F1 diperlukan sebelum pemeriksaan APD.",
+      },
+      403,
+    );
   }
 
   const db = createD1(c.env.DB);
@@ -510,6 +542,10 @@ inductionRoutes.post("/f2b/complete", requireAuth(), async (c) => {
     });
   }
 
+  if (session.status !== "in_progress") {
+    return c.json({ error: "SESSION_NOT_IN_PROGRESS" }, 409);
+  }
+
   const calibration = await loadCalibration(db);
   const pointsAwarded = calibration.induction;
   const now = new Date();
@@ -521,9 +557,11 @@ inductionRoutes.post("/f2b/complete", requireAuth(), async (c) => {
     c.env.DB.prepare(
       `UPDATE induction_sessions
        SET weather_briefing_ack_at = ?, video_completed_at = ?, quiz_score = ?, status = 'active', activated_at = ?, expires_at = ?
-       WHERE id = ? AND status != 'active'`,
+       WHERE id = ? AND status = 'in_progress'`,
     ).bind(nowIso, nowIso, quiz.length, nowIso, expiresAt, session.id),
-    c.env.DB.prepare(`UPDATE users SET access_status = 'active' WHERE id = ?`).bind(user.id),
+    c.env.DB.prepare(
+      `UPDATE users SET access_status = 'active' WHERE id = ? AND access_status != 'blocked'`,
+    ).bind(user.id),
     c.env.DB.prepare(
       `INSERT INTO point_ledger (id, user_id, source_type, source_id, delta, occurred_at)
        SELECT ?, ?, 'induction', ?, ?, ?

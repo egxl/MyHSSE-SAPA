@@ -33,7 +33,7 @@ export function getPostLoginRoute(user: PublicUser): string {
     return "/f1";
   }
   if (user.accessStatus === "active") {
-    return "/beranda";
+    return "/worker";
   }
   return "/f2a";
 }
@@ -61,8 +61,8 @@ export function LoginPage() {
   const logout = useLogout();
   const demoSwitch = useDemoSwitch();
 
-  const [myhsseId, setMyhsseId] = useState("MH-27-04812");
-  const [pin, setPin] = useState("123456");
+  const [myhsseId, setMyhsseId] = useState(IS_DEMO_SIM_ENABLED ? "MH-27-04812" : "");
+  const [pin, setPin] = useState(IS_DEMO_SIM_ENABLED ? "123456" : "");
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();

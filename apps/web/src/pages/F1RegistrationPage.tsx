@@ -227,14 +227,10 @@ export function F1RegistrationPage() {
                 Eskalasi ke Petugas Gate (2x Gagal Liveness)
               </h2>
               <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
-                Verifikasi wajah otomatis gagal {failCount} kali. Silakan temui Petugas Gate dengan
-                membawa ID Card MyHSSE untuk verifikasi manual sebelum melanjutkan.
+                Verifikasi wajah otomatis gagal {failCount} kali. Silakan menuju pos Petugas Gate
+                dengan membawa ID Card MyHSSE Anda untuk verifikasi identitas manual sebelum dapat
+                melanjutkan ke pemeriksaan APD.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <AppleButton variant="secondary" size="sm" onClick={() => navigate("/f2a")}>
-                  Cek Status Gate (F2a)
-                </AppleButton>
-              </div>
             </div>
           </div>
         </GlassCard>

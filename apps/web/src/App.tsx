@@ -122,12 +122,12 @@ export function App() {
         <Route path="/f1" element={<F1RegistrationPage />} />
         <Route path="/f2a" element={<F2aPpeCheckPage />} />
         <Route path="/f2b" element={<F2bBriefingQuizPage />} />
-        <Route path="/beranda" element={<BerandaSummary />} />
+        <Route path="/beranda" element={<Navigate to="/worker" replace />} />
       </Route>
 
       <Route path="/worker" element={<WorkerShell />}>
         <Route index element={<BerandaSummary />} />
-        <Route path="info" element={<F2bBriefingQuizPage />} />
+        <Route path="info" element={<WorkerPlaceholder title="Info K3" />} />
         <Route path="lapor" element={<WorkerPlaceholder title="Lapor Bahaya" />} />
         <Route path="peringkat" element={<WorkerPlaceholder title="Peringkat & Poin" />} />
         <Route path="stop-work" element={<WorkerPlaceholder title="Stop Work Authority" />} />

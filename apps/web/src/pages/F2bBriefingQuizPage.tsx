@@ -164,7 +164,7 @@ export function F2bBriefingQuizPage() {
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["induction", "status"] });
-      navigate("/beranda", {
+      navigate("/worker", {
         replace: true,
         state: {
           justActivated: true,
@@ -231,7 +231,7 @@ export function F2bBriefingQuizPage() {
         <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
           Induksi harian Anda sudah selesai dan akses aktif.
         </p>
-        <AppleButton fullWidth onClick={() => navigate("/beranda")}>
+        <AppleButton fullWidth onClick={() => navigate("/worker")}>
           Buka Beranda
         </AppleButton>
       </GlassCard>

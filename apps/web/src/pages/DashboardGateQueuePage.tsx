@@ -290,7 +290,7 @@ export function DashboardGateQueuePage() {
         </p>
         <div className="flex flex-wrap gap-2">
           {user.role === "worker" ? (
-            <AppleButton size="sm" onClick={() => navigate("/beranda")}>
+            <AppleButton size="sm" onClick={() => navigate("/worker")}>
               Ke Beranda Pekerja
             </AppleButton>
           ) : null}

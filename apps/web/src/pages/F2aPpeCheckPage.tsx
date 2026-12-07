@@ -228,6 +228,27 @@ export function F2aPpeCheckPage() {
     );
   }
 
+  if (user.accessStatus === "unverified") {
+    return (
+      <GlassCard padding="lg" className="space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2" style={{ color: "var(--k3-warn)" }}>
+            <ShieldAlert className="h-6 w-6 shrink-0" />
+            <h1 className="apple-display text-xl font-bold">Verifikasi F1 Diperlukan</h1>
+          </div>
+          <StatusPill status={user.accessStatus} size="sm" />
+        </div>
+        <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          Anda harus menyelesaikan verifikasi identitas MyHSSE dan uji liveness wajah (F1) terlebih
+          dahulu sebelum melakukan pemeriksaan APD harian (F2a).
+        </p>
+        <AppleButton fullWidth onClick={() => navigate("/f1")}>
+          Kembali ke Registrasi F1
+        </AppleButton>
+      </GlassCard>
+    );
+  }
+
   if (isBlocked) {
     return (
       <GlassCard
@@ -272,7 +293,7 @@ export function F2aPpeCheckPage() {
           Induksi harian dan pemeriksaan APD Anda masih berlaku hingga{" "}
           <strong>{formatDateTime(effectiveExpiry)}</strong>.
         </p>
-        <AppleButton fullWidth onClick={() => navigate("/beranda")}>
+        <AppleButton fullWidth onClick={() => navigate("/worker")}>
           Buka Beranda Pekerja
         </AppleButton>
       </GlassCard>
