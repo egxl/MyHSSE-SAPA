@@ -222,7 +222,7 @@ export function WorkerShell({
           paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
         }}
       >
-        {isBlocked && (
+        {isBlocked ? (
           <div className="mx-auto grid max-w-lg grid-cols-3 items-center gap-1 px-2 pt-1.5 text-center">
             <NavLink to={BLOCKED_PATH} end className="apple-pressable rounded-xl px-1 py-3 text-sm font-semibold text-[var(--tint-primary)]">
               Blokir &amp; banding
@@ -239,8 +239,8 @@ export function WorkerShell({
               Keluar
             </AppleButton>
           </div>
-        )}
-        <div hidden={isBlocked} className="mx-auto max-w-lg grid-cols-5 gap-1 px-2 pt-1.5 not-hidden:grid">
+        ) : (
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 pt-1.5">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isTabLocked = Boolean(
@@ -297,6 +297,7 @@ export function WorkerShell({
             );
           })}
         </div>
+        )}
       </nav>
 
       <MotionLockOverlay locked={motionLocked} onOpenSimulator={() => setSimOpen(true)}>
