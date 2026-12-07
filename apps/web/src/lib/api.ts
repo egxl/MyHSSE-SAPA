@@ -95,6 +95,43 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
 export const CURRENT_USER_QUERY_KEY = ["auth", "me"] as const;
 
+const LAST_WORKER_STORAGE_KEY = "sapa-sim-last-worker";
+export const DEFAULT_WORKER_MYHSSE_ID = "MH-27-04812";
+
+export function getLastWorkerMyhsseId(): string {
+  if (typeof window === "undefined") {
+    return DEFAULT_WORKER_MYHSSE_ID;
+  }
+  const stored = window.localStorage.getItem(LAST_WORKER_STORAGE_KEY);
+  return stored && stored.trim().length > 0 ? stored : DEFAULT_WORKER_MYHSSE_ID;
+}
+
+export function setLastWorkerMyhsseId(myhsseId: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const trimmed = myhsseId.trim();
+  if (trimmed.length > 0) {
+    window.localStorage.setItem(LAST_WORKER_STORAGE_KEY, trimmed);
+  }
+}
+
+export function getPostLoginRoute(user: PublicUser): string {
+  if (user.role !== "worker") {
+    return "/dashboard";
+  }
+  if (user.accessStatus === "blocked") {
+    return "/worker/blocked";
+  }
+  if (user.accessStatus === "unverified") {
+    return "/f1";
+  }
+  if (user.accessStatus === "active") {
+    return "/worker";
+  }
+  return "/f2a";
+}
+
 /**
  * Fetches the authenticated user via `GET /api/auth/me`.
  * Returns `null` when unauthenticated (`401`) so shells can render pre-login state cleanly.
@@ -105,6 +142,9 @@ export function useCurrentUser(refetchInterval: number | false = false) {
     queryFn: async (): Promise<PublicUser | null> => {
       try {
         const data = await apiFetch<{ user: PublicUser }>("/api/auth/me");
+        if (data.user.role === "worker") {
+          setLastWorkerMyhsseId(data.user.myhsseId);
+        }
         return data.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -142,6 +182,9 @@ export function useLogin() {
         body: JSON.stringify(payload),
       }),
     onSuccess: (data) => {
+      if (data.user.role === "worker") {
+        setLastWorkerMyhsseId(data.user.myhsseId);
+      }
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, data.user);
       void queryClient.invalidateQueries();
     },
@@ -185,6 +228,9 @@ export function useDemoSwitch() {
         body: JSON.stringify(payload),
       }),
     onSuccess: (data) => {
+      if (data.user.role === "worker") {
+        setLastWorkerMyhsseId(data.user.myhsseId);
+      }
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, data.user);
       void queryClient.invalidateQueries();
     },

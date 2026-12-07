@@ -1,15 +1,24 @@
 import { useState, type ReactNode } from "react";
-import { Outlet } from "react-router-dom";
-import { APP_NAME } from "@sapa/shared";
+import { Outlet, useNavigate } from "react-router-dom";
+import { APP_NAME, type UserRole } from "@sapa/shared";
 import { Check, RotateCcw, SlidersHorizontal } from "lucide-react";
 import {
+  getLastWorkerMyhsseId,
+  getPostLoginRoute,
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
   useDemoReset,
   useDemoSwitch,
 } from "../lib/api";
-import { DEMO_ACCOUNTS, SimulatorSheet } from "../components/SimulatorSheet";
+import { SimulatorSheet } from "../components/SimulatorSheet";
 import { AppleButton, SegmentedControl, StatusLabel, ThemeToggle } from "../ui/primitives";
+
+const DEMO_ROLE_TABS: Array<{ value: UserRole; label: string; myhsseId?: string }> = [
+  { value: "worker", label: "Worker" },
+  { value: "gate", label: "Gate", myhsseId: "GATE-01" },
+  { value: "hsse", label: "HSSE", myhsseId: "HSSE-01" },
+  { value: "safety_committee", label: "Safety Committee", myhsseId: "SC-01" },
+];
 
 export interface DashboardShellProps {
   children?: ReactNode;
@@ -20,6 +29,7 @@ export interface DashboardShellProps {
  * Desktop & tablet operations shell for Gate Officers, Tim HSSE, and Safety Committee.
  */
 export function DashboardShell({ children, onSwitchAccount }: DashboardShellProps) {
+  const navigate = useNavigate();
   const { user } = useCurrentUser();
   const demoSwitch = useDemoSwitch();
   const demoReset = useDemoReset();
@@ -68,19 +78,44 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
                 <SegmentedControl
                   ariaLabel="Demo role switcher"
                   disabled={demoSwitch.isPending}
-                  value={user?.myhsseId ?? ""}
-                  items={DEMO_ACCOUNTS.map((account) => ({
-                    value: account.myhsseId,
-                    label: account.roleLabel,
+                  value={user?.role ?? ""}
+                  items={DEMO_ROLE_TABS.map((tab) => ({
+                    value: tab.value,
+                    label: tab.label,
                   }))}
-                  onChange={(myhsseId) =>
+                  onChange={(role) => {
+                    if (role === "worker") {
+                      if (user?.role === "worker") {
+                        if (onSwitchAccount) {
+                          onSwitchAccount(user.myhsseId);
+                        } else {
+                          navigate(getPostLoginRoute(user));
+                        }
+                        return;
+                      }
+                      demoSwitch.mutate(
+                        { myhsseId: getLastWorkerMyhsseId() },
+                        {
+                          onSuccess: (data) => {
+                            if (onSwitchAccount) {
+                              onSwitchAccount(data.user.myhsseId);
+                            } else {
+                              navigate(getPostLoginRoute(data.user));
+                            }
+                          },
+                        },
+                      );
+                      return;
+                    }
+                    const target = DEMO_ROLE_TABS.find((tab) => tab.value === role);
+                    if (!target?.myhsseId) return;
                     demoSwitch.mutate(
-                      { myhsseId },
+                      { myhsseId: target.myhsseId },
                       {
-                        onSuccess: () => onSwitchAccount?.(myhsseId),
+                        onSuccess: (data) => onSwitchAccount?.(data.user.myhsseId),
                       },
-                    )
-                  }
+                    );
+                  }}
                 />
 
                 <AppleButton
