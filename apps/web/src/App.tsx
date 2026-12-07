@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { APP_NAME } from "@sapa/shared";
 import { Award, ShieldCheck } from "lucide-react";
 import { useCurrentUser, useSimPreset } from "./lib/api";
+import { DashboardGateQueuePage } from "./pages/DashboardGateQueuePage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
 import { F2aPpeCheckPage } from "./pages/F2aPpeCheckPage";
 import { F2bBriefingQuizPage } from "./pages/F2bBriefingQuizPage";
@@ -112,19 +113,6 @@ function WorkerPlaceholder({ title }: { title: string }) {
   );
 }
 
-function DashboardPlaceholder() {
-  const { user } = useCurrentUser();
-
-  return (
-    <GlassCard>
-      <h2 className="apple-display text-xl font-bold">Operasional K3 Terminal</h2>
-      <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-        Masuk sebagai {user ? `${user.name} (${user.role})` : "Tamu"} — siap untuk Task 7–10.
-      </p>
-    </GlassCard>
-  );
-}
-
 export function App() {
   return (
     <Routes>
@@ -146,7 +134,7 @@ export function App() {
       </Route>
 
       <Route path="/dashboard" element={<DashboardShell />}>
-        <Route index element={<DashboardPlaceholder />} />
+        <Route index element={<DashboardGateQueuePage />} />
       </Route>
 
       <Route path="/" element={<Navigate to="/login" replace />} />
