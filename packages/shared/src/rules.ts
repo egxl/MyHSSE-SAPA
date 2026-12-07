@@ -4,7 +4,10 @@ import {
   type PpeAiOutcome,
   type ReportCategory,
   type ReportDecision,
+  type SanctionLevel,
+  type SanctionSeverity,
   type TierName,
+  type WeatherTemplateKey,
 } from "./schemas";
 
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
@@ -133,4 +136,59 @@ export function evaluateFocusMission(input: {
     return false;
   }
   return !input.openedInOperatingZone || input.stopWorkExempted;
+}
+
+export function suggestSanctionLevel(
+  severity: SanctionSeverity,
+  priorViolations90d: number,
+  config: Pick<
+    CalibrationConfig,
+    "violationLight" | "violationMedium" | "violationHeavy" | "blockDaysMin" | "blockDaysMax"
+  > = DEFAULT_CALIBRATION
+): { level: SanctionLevel; blockDays: number | null; pointDelta: number } {
+  if (severity === "light") {
+    return {
+      level: priorViolations90d >= 2 ? "2_coaching" : "1_warning",
+      blockDays: null,
+      pointDelta: config.violationLight,
+    };
+  }
+  if (severity === "medium") {
+    const shouldBlock = priorViolations90d >= 2;
+    return {
+      level: shouldBlock ? "3_temp_block" : "2_coaching",
+      blockDays: shouldBlock ? config.blockDaysMin : null,
+      pointDelta: config.violationMedium,
+    };
+  }
+  return {
+    level: "3_temp_block",
+    blockDays: priorViolations90d >= 1 ? config.blockDaysMax : config.blockDaysMin,
+    pointDelta: config.violationHeavy,
+  };
+}
+
+export function isAppealSlaExpired(deadlineAt: string, now: Date = new Date()): boolean {
+  return now.getTime() > Date.parse(deadlineAt);
+}
+
+export function selectWeatherTemplate(
+  snapshot: { gustKnots: number; windKnots: number; condition: string; visibilityKm: number },
+  gustThreshold?: number
+): WeatherTemplateKey {
+  const { gustKnots, windKnots, condition, visibilityKm } = snapshot;
+  if (gustKnots >= (gustThreshold ?? DEFAULT_CALIBRATION.gustKnotsAlert)) {
+    return "strong_wind";
+  }
+  if (visibilityKm < 2) {
+    return "low_visibility";
+  }
+  const normalizedCondition = condition.toLowerCase();
+  if (normalizedCondition.includes("hujan lebat") || normalizedCondition.includes("heavy")) {
+    return "heavy_rain";
+  }
+  if (windKnots >= 12 || gustKnots >= 15) {
+    return "moderate";
+  }
+  return "calm";
 }

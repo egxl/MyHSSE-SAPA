@@ -17,12 +17,14 @@ const DEMO_LOGIN_ACCOUNTS: Array<{
   myhsseId: string;
   label: string;
   note: string;
+  role: PublicUser["role"];
 }> = [
-  { myhsseId: "MH-27-04812", label: "Joko S.", note: "Worker · Belum terverifikasi (F1)" },
-  { myhsseId: "MH-27-05104", label: "Budi Santoso", note: "Worker · Siap cek APD (F2a)" },
-  { myhsseId: "MH-27-06219", label: "Andi Wijaya", note: "Worker · Akses diblokir" },
-  { myhsseId: "GATE-01", label: "Petugas Gate 1", note: "Gate · Antrean verifikasi" },
-  { myhsseId: "HSSE-01", label: "Tim HSSE", note: "HSSE · Dashboard K3" },
+  { myhsseId: "MH-27-04812", label: "Joko S.", role: "worker", note: "Worker · Belum terverifikasi (F1)" },
+  { myhsseId: "MH-27-05104", label: "Budi Santoso", role: "worker", note: "Worker · Siap cek APD (F2a)" },
+  { myhsseId: "MH-27-06219", label: "Andi Wijaya", role: "worker", note: "Worker · Akses diblokir" },
+  { myhsseId: "GATE-01", label: "Petugas Gate 1", role: "gate", note: "Gate · Antrean verifikasi" },
+  { myhsseId: "HSSE-01", label: "Tim HSSE", role: "hsse", note: "HSSE · Dashboard K3" },
+  { myhsseId: "SC-01", label: "Safety Committee CSMS", role: "safety_committee", note: "Dashboard K3 · Peninjauan banding" },
 ];
 
 export function getPostLoginRoute(user: PublicUser): string {

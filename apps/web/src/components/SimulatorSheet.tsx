@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import { useLocation } from "react-router-dom";
 import { Check, Cpu, RotateCcw, Shield, UserCheck, Users, X } from "lucide-react";
+import type { UserRole } from "@sapa/shared";
 import {
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
@@ -19,6 +20,7 @@ export interface DemoAccountOption {
   label: string;
   subtitle: string;
   myhsseId: string;
+  role: UserRole;
   roleLabel: string;
 }
 
@@ -27,19 +29,29 @@ export const DEMO_ACCOUNTS: DemoAccountOption[] = [
     label: "Joko S. (Worker)",
     subtitle: "TKBM · Koperasi TKBM 1",
     myhsseId: "MH-27-04812",
+    role: "worker",
     roleLabel: "Worker",
   },
   {
     label: "Petugas Gate",
     subtitle: "Verifikasi APD Gate 1",
     myhsseId: "GATE-01",
+    role: "gate",
     roleLabel: "Gate",
   },
   {
     label: "Tim HSSE",
     subtitle: "Dashboard K3 Terminal",
     myhsseId: "HSSE-01",
+    role: "hsse",
     roleLabel: "HSSE",
+  },
+  {
+    myhsseId: "SC-01",
+    label: "Safety Committee CSMS",
+    subtitle: "Dashboard K3 · Peninjauan banding",
+    role: "safety_committee",
+    roleLabel: "Safety Committee",
   },
 ];
 
