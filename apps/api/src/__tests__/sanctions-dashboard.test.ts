@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
@@ -25,6 +25,7 @@ async function applyTestMigrations(db: D1Database): Promise<void> {
 const workerId = "user-budi";
 const evidence = "data:image/png;base64,dGVzdA==";
 const hour = 60 * 60 * 1000;
+const day = 24 * hour;
 
 describe("Sanctions and appeals", () => {
   let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
@@ -50,12 +51,12 @@ describe("Sanctions and appeals", () => {
     await proxy?.dispose();
   });
 
-  async function call(path: string, cookie = "", body?: object) {
+  async function call(path: string, cookie = "", body?: object, bindings = env) {
     return app.request(path, {
       method: body ? "POST" : "GET",
       headers: { Cookie: cookie, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
-    }, env);
+    }, bindings);
   }
 
   async function login(myhsseId: string): Promise<string> {
@@ -263,6 +264,171 @@ describe("Sanctions and appeals", () => {
       .where(eq(schema.sanctions.reportId, "stored-target"));
     expect(sanction).toMatchObject({
       userId: workerId, severity: "light", level: "2_coaching", blockDays: null,
+    });
+  });
+
+  it("returns only zone counts and anonymized recent violations in Info K3", async () => {
+    await insertReport("private-violation", {
+      status: "valid", reportedTargetUserId: workerId,
+      description: "Joko S. reported Budi Santoso", safeWayTip: "Wear complete PPE",
+    });
+    await insertReport("old-violation", {
+      status: "valid", incidentTime: new Date(Date.now() - 8 * day).toISOString(),
+      safeWayTip: "Old advice",
+    });
+    await db.insert(schema.incidents90d).values({
+      id: "private-incident", zoneId: "zone-dermaga-a",
+      occurredAt: new Date(Date.now() - day).toISOString(),
+      summary: "Private incident summary", chronology: "Private incident chronology",
+    });
+
+    const response = await call("/api/weather/info-k3", await login("MH-27-05104"));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toMatchObject({
+      violations7d: [{ id: "private-violation", safeWayTip: "Wear complete PPE" }],
+      dangerZones: expect.arrayContaining([
+        expect.objectContaining({ zoneId: "zone-dermaga-a", incidents30d: 1, incidents90d: 1 }),
+      ]),
+    });
+    expect(JSON.stringify(result)).not.toMatch(
+      /chronology|summary|Joko S\.|Budi Santoso|reporterId|reportedTargetUserId/i,
+    );
+  });
+
+  it.each(["unset", "unreachable", "invalid JSON", "invalid forecast"] as const)(
+    "uses the latest seeded snapshot when BMKG is %s",
+    async (failure) => {
+      const cookie = await login("MH-27-05104");
+      const bindings = { ...env, BMKG_FORECAST_URL: failure === "unset" ? undefined : "https://bmkg.example/forecast" };
+      const fetchMock = vi.spyOn(globalThis, "fetch");
+      if (failure === "unreachable") fetchMock.mockRejectedValueOnce(new Error("Offline"));
+      if (failure === "invalid JSON") fetchMock.mockResolvedValueOnce(new Response("{"));
+      if (failure === "invalid forecast") fetchMock.mockResolvedValueOnce(Response.json({ gustKnots: "35" }));
+      try {
+        const response = await call("/api/weather/info-k3", cookie, undefined, bindings);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          snapshot: { id: "weather-snap-01", gustKnots: 35 },
+          suggestedTemplate: "strong_wind",
+        });
+      } finally {
+        fetchMock.mockRestore();
+      }
+    },
+  );
+
+  it("lets only HSSE publish a note and replaces the general fallback", async () => {
+    await db.delete(schema.weatherNotes).where(eq(schema.weatherNotes.templateKey, "strong_wind"));
+    const note = {
+      templateKey: "strong_wind", meaningText: "Secure loose material",
+      precautions: ["Stay clear of suspended loads"],
+    };
+    const workerCookie = await login("MH-27-05104");
+    expect((await call("/api/weather/notes", workerCookie, note)).status).toBe(403);
+    expect((await call("/api/weather/notes", await login("SC-01"), note)).status).toBe(403);
+    const before = await call("/api/weather/info-k3", workerCookie);
+    expect(await before.json()).toMatchObject({
+      isGeneralFallback: true, activeNote: { templateKey: "general_fallback" },
+    });
+
+    expect((await call("/api/weather/notes", await login("HSSE-01"), note)).status).toBe(201);
+    const published = await db.select().from(schema.weatherNotes)
+      .where(eq(schema.weatherNotes.templateKey, "strong_wind")).get();
+    expect(published).toMatchObject({
+      isDraft: false, publishedBy: "user-hsse-01", publishedAt: expect.any(String),
+    });
+    const after = await call("/api/weather/info-k3", workerCookie);
+    expect(await after.json()).toMatchObject({ isGeneralFallback: false, activeNote: note });
+  });
+
+  it("uses a valid BMKG forecast without publishing a weather note", async () => {
+    const cookie = await login("MH-27-05104");
+    await db.update(schema.weatherNotes).set({
+      publishedAt: new Date(Date.now() - day).toISOString(),
+    }).where(eq(schema.weatherNotes.templateKey, "strong_wind"));
+    const forecast = {
+      windKnots: 6, gustKnots: 10, windDir: "Utara", condition: "Cerah",
+      waveMeters: 0.4, visibilityKm: 10,
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(forecast));
+    try {
+      const response = await call("/api/weather/info-k3", cookie, undefined, {
+        ...env, BMKG_FORECAST_URL: "https://bmkg.example/forecast",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        snapshot: { ...forecast, source: "bmkg" }, suggestedTemplate: "calm",
+        isGeneralFallback: true, activeNote: { templateKey: "general_fallback" },
+      });
+      expect(await db.select().from(schema.weatherNotes)).toHaveLength(2);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("uses rolling points and today's completed missions in the personal summary", async () => {
+    const now = Date.now();
+    await db.insert(schema.inductionSessions).values({
+      id: "today-session", userId: workerId, status: "exited",
+      activatedAt: new Date(now).toISOString(),
+    });
+    await db.insert(schema.pointLedger).values([
+      { id: "within", userId: workerId, sourceType: "induction", delta: 210, occurredAt: new Date(now - 89 * day).toISOString() },
+      { id: "focus", userId: workerId, sourceType: "focus_mission", sourceId: "today-session", delta: 5, occurredAt: new Date(now).toISOString() },
+      { id: "penalty", userId: workerId, sourceType: "violation", delta: -10, occurredAt: new Date(now).toISOString() },
+      { id: "outside", userId: workerId, sourceType: "report", delta: 500, occurredAt: new Date(now - 91 * day).toISOString() },
+      { id: "future", userId: workerId, sourceType: "report", delta: 500, occurredAt: new Date(now + day).toISOString() },
+    ]);
+
+    const response = await call("/api/points/me", await login("MH-27-05104"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      points90d: 205, tier: "Silver", nextTier: "Gold", pointsToNextTier: 295,
+      todayMissions: { inductionDone: true, focusMissionStatus: "passed", recentReports: [] },
+    });
+  });
+
+  it("ranks workers and averages company scores including workers with zero points", async () => {
+    const now = new Date().toISOString();
+    await db.update(schema.users).set({ companyId: "comp-pbm-a" }).where(eq(schema.users.id, "user-joko"));
+    await db.update(schema.companies).set({ workerCount: 2 }).where(eq(schema.companies.id, "comp-pbm-a"));
+    await db.insert(schema.pointLedger).values([
+      { id: "rolling", userId: workerId, sourceType: "report", delta: 1000, occurredAt: now },
+      { id: "expired", userId: "user-joko", sourceType: "report", delta: 900, occurredAt: new Date(Date.now() - 91 * day).toISOString() },
+    ]);
+    await db.insert(schema.inductionSessions).values([
+      { id: "today-active", userId: workerId, status: "active", activatedAt: now },
+      { id: "today-exited", userId: workerId, status: "exited", activatedAt: now },
+    ]);
+    await insertReport("company-valid", { status: "valid", validatedAt: now });
+
+    const cookie = await login("MH-27-05104");
+    const response = await call("/api/points/leaderboard", cookie);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      individual: [
+        { userId: workerId, companyName: "PBM A", points90d: 1000, tier: "Platinum" },
+        expect.objectContaining({ points90d: 0, tier: "Bronze" }),
+        expect.objectContaining({ points90d: 0, tier: "Bronze" }),
+      ],
+      companies: expect.arrayContaining([
+        expect.objectContaining({
+          companyId: "comp-pbm-a", workerCount: 2, avgPoints90d: 500, tier: "Gold",
+          inductionPct: 50, validReportsCount: 1, needsCsmsCoaching: true,
+        }),
+      ]),
+    });
+
+    await db.insert(schema.inductionSessions).values({
+      id: "second-worker", userId: "user-joko", status: "active", activatedAt: now,
+    });
+    const updated = await call("/api/points/leaderboard", cookie);
+    expect(await updated.json()).toMatchObject({
+      companies: expect.arrayContaining([
+        expect.objectContaining({ companyId: "comp-pbm-a", inductionPct: 100, needsCsmsCoaching: false }),
+      ]),
     });
   });
 });
