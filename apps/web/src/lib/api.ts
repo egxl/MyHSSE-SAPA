@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AccessStatus,
+  AppealDecision,
   PpeAiOutcome,
   ReportCategory,
   ReportDecision,
+  SanctionLevel,
+  SanctionSeverity,
   StopWorkHazardType,
+  TierName,
   UserRole,
+  WeatherTemplateKey,
 } from "@sapa/shared";
 
 /**
@@ -93,7 +98,7 @@ export const CURRENT_USER_QUERY_KEY = ["auth", "me"] as const;
  * Fetches the authenticated user via `GET /api/auth/me`.
  * Returns `null` when unauthenticated (`401`) so shells can render pre-login state cleanly.
  */
-export function useCurrentUser() {
+export function useCurrentUser(refetchInterval: number | false = false) {
   const query = useQuery({
     queryKey: CURRENT_USER_QUERY_KEY,
     queryFn: async (): Promise<PublicUser | null> => {
@@ -108,6 +113,7 @@ export function useCurrentUser() {
       }
     },
     staleTime: 15_000,
+    refetchInterval: (query) => query.state.data ? refetchInterval : false,
     retry: false,
   });
 
@@ -322,6 +328,181 @@ export interface StopWorkSummary {
 export interface SubmitStopWorkResponse {
   event: StopWorkSummary;
   deduplicated: boolean;
+}
+
+export interface PointsMeResponse {
+  points90d: number;
+  tier: TierName;
+  nextTier: Exclude<TierName, "Bronze"> | null;
+  pointsToNextTier: number;
+  todayMissions: {
+    inductionDone: boolean;
+    focusMissionStatus: "passed" | "failed" | "pending";
+    recentReports: {
+      id: string;
+      category: string;
+      status: "pending" | ReportDecision;
+      incidentTime: string;
+    }[];
+  };
+}
+
+export interface PointsLeaderboardResponse {
+  individual: {
+    userId: string;
+    name: string;
+    workerType: string;
+    companyName: string | null;
+    points90d: number;
+    tier: TierName;
+  }[];
+  companies: {
+    companyId: string;
+    name: string;
+    type: "PBM" | "vendor" | "koperasi_tkbm" | "angkutan";
+    workerCount: number;
+    inductionPct: number;
+    avgPoints90d: number;
+    validReportsCount: number;
+    tier: TierName;
+    needsCsmsCoaching: boolean;
+  }[];
+}
+
+export interface WeatherInfoK3Response {
+  snapshot: {
+    id: string;
+    source: "bmkg" | "fallback";
+    windKnots: number;
+    gustKnots: number;
+    windDir: string;
+    condition: string;
+    waveMeters: number;
+    visibilityKm: number;
+    fetchedAt: string;
+  } | null;
+  suggestedTemplate: WeatherTemplateKey;
+  activeNote: {
+    id: string;
+    templateKey: WeatherTemplateKey;
+    meaningText: string;
+    precautions: string[];
+    quizQuestion: unknown;
+    publishedAt: string | null;
+  } | null;
+  isGeneralFallback: boolean;
+  violations7d: {
+    id: string;
+    zoneId: string;
+    zoneName: string;
+    category: string;
+    incidentTime: string;
+    safeWayTip: string | null;
+    validatedAt: string | null;
+  }[];
+  dangerZones: {
+    zoneId: string;
+    zoneName: string;
+    incidents30d: number;
+    incidents90d: number;
+    violations30d: number;
+    nearMisses30d: number;
+  }[];
+}
+
+export interface SanctionAppeal {
+  id: string;
+  sanctionId: string;
+  userId: string;
+  reason: string;
+  witnessNote: string | null;
+  deadlineAt: string;
+  hsseDecision: AppealDecision | "pending";
+  scDecision: Exclude<AppealDecision, "escalated"> | "pending";
+  decidedAt: string | null;
+  hasEvidencePhoto: boolean;
+  isOverdue: boolean;
+}
+
+export interface MySanction {
+  id: string;
+  userId: string;
+  reportId: string;
+  severity: SanctionSeverity;
+  level: SanctionLevel;
+  blockDays: number | null;
+  blockedUntil: string | null;
+  status: "active" | "appealed" | "revoked" | "completed";
+  report: {
+    id: string;
+    category: string;
+    description: string;
+    incidentTime: string;
+    zoneId: string;
+    validatedAt: string | null;
+  };
+  appeal: SanctionAppeal | null;
+}
+
+export interface SubmitAppealPayload {
+  reason: string;
+  evidencePhotoDataUrl?: string | null;
+  witnessNote?: string | null;
+}
+
+export interface SubmitAppealResponse {
+  id: string;
+  sanctionId: string;
+  deadlineAt: string;
+}
+
+export function useMyPoints(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["points", "me", userId],
+    queryFn: () => apiFetch<PointsMeResponse>("/api/points/me"),
+    enabled: Boolean(userId),
+    refetchInterval: 3_000,
+  });
+}
+
+export function usePointsLeaderboard(enabled: boolean) {
+  return useQuery({
+    queryKey: ["points", "leaderboard"],
+    queryFn: () => apiFetch<PointsLeaderboardResponse>("/api/points/leaderboard"),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useWeatherInfoK3(enabled: boolean) {
+  return useQuery({
+    queryKey: ["weather", "info-k3"],
+    queryFn: () => apiFetch<WeatherInfoK3Response>("/api/weather/info-k3"),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useMySanctions(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["sanctions", "my", userId],
+    queryFn: () => apiFetch<{ sanctions: MySanction[] }>("/api/sanctions/my"),
+    enabled: Boolean(userId),
+    refetchInterval: 3_000,
+  });
+}
+
+export function useSubmitAppeal() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sanctionId, payload }: { sanctionId: string; payload: SubmitAppealPayload }) =>
+      apiFetch<SubmitAppealResponse>(`/api/sanctions/${encodeURIComponent(sanctionId)}/appeal`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sanctions", "my"] }),
+  });
 }
 
 export function useZones(enabled = true) {

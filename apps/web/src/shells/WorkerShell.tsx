@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { APP_NAME, type AccessStatus } from "@sapa/shared";
 import {
   AlertTriangle,
@@ -11,11 +11,14 @@ import {
   SlidersHorizontal,
   WifiOff,
 } from "lucide-react";
-import { IS_DEMO_SIM_ENABLED, useCurrentUser, useSimState, useZones, type PublicUser } from "../lib/api";
+import { IS_DEMO_SIM_ENABLED, useCurrentUser, useLogout, useSimState, useZones, type PublicUser } from "../lib/api";
 import { useOfflineQueueSync } from "../lib/offlineQueue";
 import { MotionLockOverlay } from "../components/MotionLockOverlay";
 import { SimulatorSheet } from "../components/SimulatorSheet";
-import { StatusPill, ThemeToggle } from "../ui/primitives";
+import { AppleButton, StatusPill, ThemeToggle } from "../ui/primitives";
+
+const BLOCKED_PATH = "/worker/blocked";
+const STOP_WORK_PATH = "/worker/stop-work";
 
 export interface WorkerTabItem {
   id: "beranda" | "info-k3" | "lapor" | "peringkat" | "stop-work";
@@ -45,7 +48,7 @@ const DEFAULT_WORKER_TABS: WorkerTabItem[] = [
   {
     id: "stop-work",
     label: "Stop Work",
-    to: "/worker/stop-work",
+    to: STOP_WORK_PATH,
     icon: AlertTriangle,
     requiresActiveAccess: true,
   },
@@ -74,16 +77,20 @@ export function WorkerShell({
   tabs = DEFAULT_WORKER_TABS,
   onSwitchAccount,
 }: WorkerShellProps) {
-  const { user: fetchedUser } = useCurrentUser();
+  const { user: fetchedUser } = useCurrentUser(3_000);
   const activeUser = userProp !== undefined ? userProp : fetchedUser;
   const accessStatus: AccessStatus = activeUser?.accessStatus ?? "unverified";
-  const location = useLocation();
+  const isBlocked = accessStatus === "blocked";
+  const { pathname } = useLocation();
+  const workerPath = pathname.toLowerCase().replace(/\/+$/, "");
+  const navigate = useNavigate();
+  const logout = useLogout();
   const { isOnline, pendingCount } = useOfflineQueueSync();
   const { zoneId, isMoving, headsetConnected } = useSimState();
   const { data: zones } = useZones(Boolean(activeUser));
   const currentZone = zones?.find((zone) => zone.id === zoneId);
   const showHeadsetWarning = Boolean(activeUser && headsetConnected && currentZone?.isToolZone);
-  const motionLocked = Boolean(activeUser && isMoving && location.pathname !== "/worker/stop-work");
+  const motionLocked = Boolean(activeUser && isMoving && workerPath !== STOP_WORK_PATH);
 
   const [simOpen, setSimOpen] = useState(false);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
@@ -91,6 +98,10 @@ export function WorkerShell({
   useEffect(() => {
     if (showHeadsetWarning) navigator.vibrate?.([220, 100, 220]);
   }, [showHeadsetWarning]);
+
+  if (isBlocked && workerPath !== BLOCKED_PATH && workerPath !== STOP_WORK_PATH) {
+    return <Navigate to={BLOCKED_PATH} replace />;
+  }
 
   const headsetBanner = showHeadsetWarning && (
     <div
@@ -160,6 +171,11 @@ export function WorkerShell({
 
       <main inert={motionLocked} className="mx-auto w-full max-w-lg flex-1 px-4 pt-4 pb-28">
         {!motionLocked && showHeadsetWarning && <div className="mb-3">{headsetBanner}</div>}
+        {isBlocked && logout.isError && (
+          <p role="alert" className="mb-3 text-sm text-[var(--k3-danger)]">
+            Gagal keluar. Periksa koneksi dan coba lagi.
+          </p>
+        )}
         {(!isOnline || pendingCount > 0) && (
           <div role="status" className="mb-3 mt-1 flex">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--k3-warn-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--k3-warn)]">
@@ -206,7 +222,25 @@ export function WorkerShell({
           paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
         }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 pt-1.5">
+        {isBlocked && (
+          <div className="mx-auto grid max-w-lg grid-cols-3 items-center gap-1 px-2 pt-1.5 text-center">
+            <NavLink to={BLOCKED_PATH} end className="apple-pressable rounded-xl px-1 py-3 text-sm font-semibold text-[var(--tint-primary)]">
+              Blokir &amp; banding
+            </NavLink>
+            <NavLink to={STOP_WORK_PATH} end className="apple-pressable rounded-xl px-1 py-3 text-sm font-semibold text-[var(--k3-danger)]">
+              Stop Work
+            </NavLink>
+            <AppleButton
+              variant="ghost"
+              size="sm"
+              loading={logout.isPending}
+              onClick={() => logout.mutate(undefined, { onSuccess: () => navigate("/login", { replace: true }) })}
+            >
+              Keluar
+            </AppleButton>
+          </div>
+        )}
+        <div hidden={isBlocked} className="mx-auto max-w-lg grid-cols-5 gap-1 px-2 pt-1.5 not-hidden:grid">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isTabLocked = Boolean(
