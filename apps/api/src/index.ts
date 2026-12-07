@@ -1,6 +1,8 @@
 import { APP_NAME } from "@sapa/shared";
 import { Hono } from "hono";
 import { authRoutes } from "./routes/auth";
+import { configRoutes } from "./routes/config";
+import { dashboardRoutes } from "./routes/dashboard";
 import { inductionRoutes } from "./routes/induction";
 import { pointsRoutes } from "./routes/points";
 import { reportRoutes } from "./routes/reports";
@@ -35,6 +37,8 @@ const app = new Hono<{ Bindings: Env }>();
 app.get("/api/health", (c) => c.json({ ok: true, app: APP_NAME }));
 
 app.route("/api/auth", authRoutes);
+app.route("/api/config", configRoutes);
+app.route("/api/dashboard", dashboardRoutes);
 app.route("/api/induction", inductionRoutes);
 app.route("/api/points", pointsRoutes);
 app.route("/api/reports", reportRoutes);

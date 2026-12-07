@@ -1,3 +1,4 @@
+import { DEFAULT_CALIBRATION } from "@sapa/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
@@ -51,9 +52,11 @@ describe("Sanctions and appeals", () => {
     await proxy?.dispose();
   });
 
-  async function call(path: string, cookie = "", body?: object, bindings = env) {
+  async function call(
+    path: string, cookie = "", body?: object, bindings = env, method = body ? "POST" : "GET",
+  ) {
     return app.request(path, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { Cookie: cookie, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     }, bindings);
@@ -116,6 +119,196 @@ describe("Sanctions and appeals", () => {
   const readRestorations = () =>
     db.select().from(schema.pointLedger).where(eq(schema.pointLedger.sourceType, "appeal_restore"));
   const decidePath = (id: string) => `/api/sanctions/appeals/${id}/decide`;
+  const overviewPath = "/api/dashboard/overview";
+  const calibrationPath = "/api/config/calibration";
+  const approvePath = (id: string) => `/api/dashboard/induction-modules/${id}/approve`;
+
+  it("counts current workers, today's PPE and induction results, and unresolved safety items", async () => {
+    const now = new Date().toISOString();
+    const yesterday = new Date(Date.now() - day).toISOString();
+    await insertAppeal("dashboard-open", new Date(Date.now() + hour).toISOString());
+    await db.update(schema.appeals).set({ hsseDecision: "escalated" });
+    await insertReport("dashboard-pending");
+    const check = {
+      userId: workerId, faceScore: 0.9, helmetScore: 0.9, vestScore: 0.9, bootsScore: 0.9,
+      checklistJson: "{}", createdAt: now,
+    };
+    await db.batch([
+      db.insert(schema.ppeChecks).values([
+        { ...check, id: "auto-pass", aiOutcome: "passed" },
+        { ...check, id: "gate-pass", aiOutcome: "review", gateDecision: "approved" },
+        { ...check, id: "review", userId: "user-joko", aiOutcome: "review" },
+        { ...check, id: "old-check", aiOutcome: "passed", createdAt: yesterday },
+      ]),
+      db.insert(schema.inductionSessions).values([
+        {
+          id: "in-area", userId: workerId, status: "active", activatedAt: now,
+          expiresAt: new Date(Date.now() + hour).toISOString(),
+        },
+        { id: "waiting", userId: "user-joko", status: "in_progress", ppeCheckId: "review" },
+        { id: "stale", userId: "user-joko", status: "active", activatedAt: yesterday, expiresAt: yesterday },
+      ]),
+      db.insert(schema.stopWorkEvents).values({
+        id: "dashboard-stop", reporterId: "user-joko", zoneId: "zone-dermaga-a",
+        hazardType: "blind_spot", createdAt: now,
+      }),
+    ]);
+
+    const response = await call(overviewPath, await login("GATE-01"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      kpis: {
+        workersInArea: 1, ppePassCount: 2, ppePassPct: 67,
+        inductionPassedCount: 1, inductionPct: 50, pendingReports: 1,
+        activeStopWork: 1, openAppeals: 1, blockedUsers: 2,
+      },
+    });
+  });
+
+  it("returns all 12 heat map zones with aggregate counts and current density only", async () => {
+    const now = Date.now();
+    const at = (millisecondsAgo: number) => new Date(now - millisecondsAgo).toISOString();
+    await db.batch([
+      db.insert(schema.inductionSessions).values([
+        { id: "current", userId: workerId, status: "active", activatedAt: at(hour), expiresAt: at(-hour) },
+        { id: "exited", userId: "user-joko", status: "exited", activatedAt: at(hour) },
+      ]),
+      db.insert(schema.zonePresence).values([
+        { id: "first", userId: workerId, zoneId: "zone-dermaga-a", recordedAt: at(3000) },
+        { id: "second", userId: workerId, zoneId: "zone-dermaga-b", recordedAt: at(2000) },
+        { id: "repeat", userId: workerId, zoneId: "zone-dermaga-b", recordedAt: at(1000) },
+        { id: "left", userId: "user-joko", zoneId: "zone-dermaga-b", recordedAt: at(1000) },
+      ]),
+    ]);
+    await insertReport("heat-recent", { status: "valid", incidentTime: at(day) });
+    await insertReport("heat-old", { status: "valid", incidentTime: at(8 * day) });
+    await insertReport("heat-invalid", { status: "invalid", incidentTime: at(day) });
+
+    const response = await call(overviewPath, await login("HSSE-01"));
+    expect(response.status).toBe(200);
+    const { heatmapZones } = await response.json<{ heatmapZones: Array<Record<string, unknown>> }>();
+    expect(heatmapZones).toHaveLength(12);
+    expect(new Set(heatmapZones.map(({ zoneId }) => zoneId)).size).toBe(12);
+    expect(heatmapZones.find(({ zoneId }) => zoneId === "zone-dermaga-a")).toEqual({
+      zoneId: "zone-dermaga-a", code: "DRM-A", name: "Dermaga A", isToolZone: true,
+      density: 0, reports7d: 1, incidents90d: 0,
+    });
+    expect(heatmapZones.find(({ zoneId }) => zoneId === "zone-dermaga-b")).toMatchObject({ density: 1 });
+    expect(heatmapZones.find(({ zoneId }) => zoneId === "zone-lapangan-c")).toMatchObject({ incidents90d: 1 });
+    expect(JSON.stringify(heatmapZones)).not.toMatch(/user-budi|user-joko|recordedAt/i);
+  });
+
+  it("ranks danger zones over 30 and 90 days and exposes chronology only on the dashboard", async () => {
+    const now = Date.now();
+    const daysAgo = (days: number) => new Date(now - days * day).toISOString();
+    await insertReport("recent-violation", { status: "valid", incidentTime: daysAgo(1) });
+    await insertReport("recent-near-miss", { status: "valid", category: "near_miss", incidentTime: daysAgo(2) });
+    await insertReport("previous-violation", {
+      status: "valid", zoneId: "zone-dermaga-b", incidentTime: daysAgo(40),
+    });
+    const incident = {
+      id: "dashboard-incident", zoneId: "zone-dermaga-a", occurredAt: daysAgo(31),
+      summary: "Incident summary", chronology: "Detailed sequence of events",
+    };
+    await db.insert(schema.incidents90d).values([
+      incident,
+      { ...incident, id: "out-of-window", occurredAt: daysAgo(91) },
+      { ...incident, id: "secondary-incident", zoneId: "zone-dermaga-b", occurredAt: daysAgo(40) },
+    ]);
+
+    const response = await call(overviewPath, await login("SC-01"));
+    expect(response.status).toBe(200);
+    const result = await response.json<{
+      dangerZones: Array<Record<string, unknown>>;
+      incidentChronologies90d: Array<Record<string, unknown>>;
+    }>();
+    expect(result.dangerZones[0]).toMatchObject({
+      zoneId: incident.zoneId, violations30d: 1, nearMisses30d: 1,
+      incidents30d: 0, incidents90d: 1, trend: "up",
+    });
+    expect(result.dangerZones).toContainEqual(expect.objectContaining({
+      zoneId: "zone-dermaga-b", violations30d: 0, incidents90d: 1, trend: "down",
+    }));
+    expect(result.incidentChronologies90d).toContainEqual({ ...incident, zoneName: "Dermaga A" });
+    expect(result.incidentChronologies90d.map(({ id }) => id)).not.toContain("out-of-window");
+
+    const workerCookie = await login("MH-27-05104");
+    expect((await call(overviewPath, workerCookie)).status).toBe(403);
+    const info = await call("/api/weather/info-k3", workerCookie);
+    expect(info.status).toBe(200);
+    expect(await info.text()).not.toMatch(/chronology|Detailed sequence of events/i);
+  });
+
+  it("lists induction modules and suggests the strongest recent validated report cluster", async () => {
+    await insertReport("cluster-1", { status: "valid" });
+    await insertReport("cluster-2", { status: "valid" });
+    await insertReport("cluster-invalid", { status: "invalid" });
+    await insertReport("cluster-old", { status: "valid", incidentTime: new Date(Date.now() - 8 * day).toISOString() });
+    const response = await call(overviewPath, await login("HSSE-01"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      inductionDrafts: {
+        modules: expect.arrayContaining([
+          expect.objectContaining({ id: "mod-draft-01", status: "draft", quizJson: expect.any(String) }),
+          expect.objectContaining({ id: "mod-active-01", status: "active" }),
+        ]),
+        clusterSuggestion: {
+          zoneId: "zone-dermaga-a", zoneName: "Dermaga A", category: "ppe_incomplete", reportCount: 2,
+        },
+      },
+    });
+  });
+
+  it("allows only HSSE to approve an induction module and returns 404 for an unknown module", async () => {
+    const id = "mod-draft-01";
+    const readModule = () => db.select().from(schema.inductionModules)
+      .where(eq(schema.inductionModules.id, id)).get();
+    for (const role of ["GATE-01", "SC-01", "MH-27-05104"]) {
+      expect((await call(approvePath(id), await login(role), undefined, env, "POST")).status).toBe(403);
+    }
+    expect(await readModule()).toMatchObject({ status: "draft" });
+    const cookie = await login("HSSE-01");
+    expect((await call(approvePath(id), cookie, undefined, env, "POST")).status).toBe(200);
+    expect(await readModule()).toMatchObject({ status: "approved" });
+    expect((await call(approvePath("unknown"), cookie, undefined, env, "POST")).status).toBe(404);
+  });
+
+  it("lets dashboard roles read calibration and falls back to defaults when the row is absent", async () => {
+    expect((await call(calibrationPath)).status).toBe(401);
+    expect((await call(calibrationPath, await login("MH-27-05104"))).status).toBe(403);
+    for (const role of ["GATE-01", "HSSE-01", "SC-01"]) {
+      const response = await call(calibrationPath, await login(role));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ calibration: DEFAULT_CALIBRATION });
+    }
+    await db.delete(schema.calibrationConfig);
+    const fallback = await call(calibrationPath, await login("GATE-01"));
+    expect(await fallback.json()).toEqual({ calibration: DEFAULT_CALIBRATION });
+  });
+
+  it("validates HSSE calibration updates and persists the normalized default config", async () => {
+    const { blockDaysMin, blockDaysMax, ...defaults } = DEFAULT_CALIBRATION;
+    const updated = { ...defaults, induction: 17 };
+    for (const role of ["GATE-01", "SC-01", "MH-27-05104"]) {
+      expect((await call(calibrationPath, await login(role), updated, env, "PUT")).status).toBe(403);
+    }
+    const cookie = await login("HSSE-01");
+    const invalid = await call(calibrationPath, cookie, {
+      ...updated, ppeThresholds: { pass: 1.5, review: 0.4 },
+    }, env, "PUT");
+    expect(invalid.status).toBe(400);
+    expect(await (await call(calibrationPath, cookie)).json()).toEqual({ calibration: DEFAULT_CALIBRATION });
+
+    const response = await call(calibrationPath, cookie, updated, env, "PUT");
+    const calibration = { ...updated, blockDaysMin, blockDaysMax };
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ calibration });
+    const row = await db.select().from(schema.calibrationConfig)
+      .where(eq(schema.calibrationConfig.key, "default")).get();
+    expect(row).toMatchObject({ updatedBy: "user-hsse-01", updatedAt: expect.any(String) });
+    expect(JSON.parse(row!.valueJson)).toEqual(calibration);
+    expect(await (await call(calibrationPath, await login("GATE-01"))).json()).toEqual({ calibration });
+  });
 
   it("escalates overdue pending appeals and leaves the sanction and block in place", async () => {
     await insertAppeal("overdue", new Date(Date.now() - hour).toISOString());
