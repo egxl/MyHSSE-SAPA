@@ -2,6 +2,8 @@ import {
   type CalibrationConfig,
   DEFAULT_CALIBRATION,
   type PpeAiOutcome,
+  type ReportCategory,
+  type ReportDecision,
   type TierName,
 } from "./schemas";
 
@@ -79,4 +81,56 @@ export function isInductionActive(
     return false;
   }
   return expiresMs > now.getTime();
+}
+
+/**
+ * Computes F4 report point delta after HSSE validation.
+ * Late-shift (> 1 shift) valid reports receive 50% rounded (`Math.round(reportValid * 0.5)`).
+ */
+export function computeReportPoints(
+  decision: ReportDecision,
+  isLateShift: boolean,
+  config: Pick<CalibrationConfig, "reportValid" | "fakeReport"> = DEFAULT_CALIBRATION
+): number {
+  if (decision === "valid") {
+    return isLateShift ? Math.round(config.reportValid * 0.5) : config.reportValid;
+  }
+  if (decision === "fake") {
+    return config.fakeReport;
+  }
+  return 0;
+}
+
+/**
+ * Determines whether two F4 reports share zone + category within `windowMinutes` (default 60).
+ */
+export function shouldMergeReports(
+  a: { zoneId: string; category: ReportCategory; createdAt: string },
+  b: { zoneId: string; category: ReportCategory; createdAt: string },
+  windowMinutes: number = 60
+): boolean {
+  if (a.zoneId !== b.zoneId || a.category !== b.category) {
+    return false;
+  }
+  const aMs = Date.parse(a.createdAt);
+  const bMs = Date.parse(b.createdAt);
+  if (Number.isNaN(aMs) || Number.isNaN(bMs)) {
+    return false;
+  }
+  return Math.abs(aMs - bMs) <= windowMinutes * 60 * 1000;
+}
+
+/**
+ * Evaluates Misi Fokus (+5 on gate exit): passes only with no headset warning and
+ * either SAPA was not opened in an operating zone or opening F5 Stop Work exempted it.
+ */
+export function evaluateFocusMission(input: {
+  openedInOperatingZone: boolean;
+  headsetWarned: boolean;
+  stopWorkExempted: boolean;
+}): boolean {
+  if (input.headsetWarned) {
+    return false;
+  }
+  return !input.openedInOperatingZone || input.stopWorkExempted;
 }

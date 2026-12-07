@@ -127,6 +127,7 @@ export const reports = sqliteTable("reports", {
 
 export const stopWorkEvents = sqliteTable("stop_work_events", {
   id: text("id").primaryKey(),
+  clientId: text("client_id").unique(),
   reporterId: text("reporter_id")
     .notNull()
     .references(() => users.id),
@@ -138,6 +139,7 @@ export const stopWorkEvents = sqliteTable("stop_work_events", {
   status: text("status", { enum: ["active", "cleared", "validated", "unvalidated"] })
     .notNull()
     .default("active"),
+  createdAt: text("created_at"),
   clearedBy: text("cleared_by").references(() => users.id),
   clearedAt: text("cleared_at"),
   validatedBy: text("validated_by").references(() => users.id),

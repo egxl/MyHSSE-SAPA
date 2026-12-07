@@ -2,7 +2,10 @@ import { APP_NAME } from "@sapa/shared";
 import { Hono } from "hono";
 import { authRoutes } from "./routes/auth";
 import { inductionRoutes } from "./routes/induction";
+import { reportRoutes } from "./routes/reports";
 import { simRoutes } from "./routes/sim";
+import { stopWorkRoutes } from "./routes/stop-work";
+import { zoneRoutes } from "./routes/zones";
 
 export type Env = {
   DB: D1Database;
@@ -29,7 +32,10 @@ app.get("/api/health", (c) => c.json({ ok: true, app: APP_NAME }));
 
 app.route("/api/auth", authRoutes);
 app.route("/api/induction", inductionRoutes);
+app.route("/api/reports", reportRoutes);
 app.route("/api/sim", simRoutes);
+app.route("/api/stop-work", stopWorkRoutes);
+app.route("/api/zones", zoneRoutes);
 
 app.all("*", (c) => {
   if (c.req.path === "/api" || c.req.path.startsWith("/api/")) {

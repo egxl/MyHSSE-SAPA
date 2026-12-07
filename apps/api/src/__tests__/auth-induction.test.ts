@@ -2,13 +2,33 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
-import initSql from "../../drizzle/0000_init.sql?raw";
 import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
 import app, { getSessionSecret, type Env } from "../index";
 import { signSessionCookie, verifySessionCookie } from "../lib/session";
 import { requireAuth } from "../middleware/auth";
 import { authRoutes } from "../routes/auth";
+
+const migrationSqlFiles = Object.entries(
+  import.meta.glob<string>("../../drizzle/*.sql", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([, sqlText]) => sqlText);
+
+async function applyTestMigrations(db: D1Database): Promise<void> {
+  for (const migrationSql of migrationSqlFiles) {
+    for (const statement of migrationSql.split("--> statement-breakpoint")) {
+      const trimmed = statement.trim();
+      if (trimmed) {
+        await db.prepare(trimmed).run();
+      }
+    }
+  }
+}
 
 const TEST_SECRET = "test-session-secret-32-chars-min";
 
@@ -32,12 +52,7 @@ describe("Task 3: Auth, Signed Cookie Sessions, RBAC & Demo Switcher", () => {
       persist: false,
     });
 
-    for (const statement of initSql.split("--> statement-breakpoint")) {
-      const trimmed = statement.trim();
-      if (trimmed) {
-        await proxy.env.DB.prepare(trimmed).run();
-      }
-    }
+    await applyTestMigrations(proxy.env.DB);
 
     baseEnv = {
       ...proxy.env,
@@ -257,12 +272,7 @@ describe("Task 4: F1, F2a, F2b Induction & Gate APD Review Queue", () => {
       persist: false,
     });
 
-    for (const statement of initSql.split("--> statement-breakpoint")) {
-      const trimmed = statement.trim();
-      if (trimmed) {
-        await proxy.env.DB.prepare(trimmed).run();
-      }
-    }
+    await applyTestMigrations(proxy.env.DB);
 
     baseEnv = {
       ...proxy.env,

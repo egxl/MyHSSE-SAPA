@@ -1,11 +1,16 @@
+import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
+import { useLocation } from "react-router-dom";
 import { Check, Cpu, RotateCcw, Shield, UserCheck, Users, X } from "lucide-react";
 import {
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
   useDemoReset,
   useDemoSwitch,
-  useSimPreset,
+  useSimState,
+  useZoneExit,
+  useZonePing,
+  useZones,
   type SimAiPreset,
 } from "../lib/api";
 import { AppleButton, StatusPill } from "../ui/primitives";
@@ -87,9 +92,31 @@ export function SimulatorSheet({
   onSwitchSuccess,
 }: SimulatorSheetProps) {
   const { user } = useCurrentUser();
+  const location = useLocation();
   const demoSwitch = useDemoSwitch();
   const demoReset = useDemoReset();
-  const { preset, setPreset } = useSimPreset();
+  const {
+    preset, setPreset, zoneId, setZoneId, isMoving, setIsMoving,
+    headsetConnected, setHeadsetConnected, resetSimState,
+  } = useSimState();
+  const { data: zones } = useZones(IS_DEMO_SIM_ENABLED && Boolean(user));
+  const { mutate: ping } = useZonePing();
+  const zoneExit = useZoneExit();
+  const lastPing = useRef<string | null>(null);
+  const isActive = user?.accessStatus === "active";
+  const inToolZone = zones?.some((zone) => zone.id === zoneId && zone.isToolZone) ?? false;
+  const openedInOperatingZone = inToolZone && location.pathname !== "/worker/stop-work";
+
+  useEffect(() => {
+    if (!IS_DEMO_SIM_ENABLED || !isActive || !zones) {
+      lastPing.current = null;
+      return;
+    }
+    const key = JSON.stringify([user.id, zoneId, isMoving, headsetConnected, openedInOperatingZone]);
+    if (lastPing.current === key) return;
+    lastPing.current = key;
+    ping({ zoneId, headsetConnected, openedInOperatingZone });
+  }, [user, isActive, zones, zoneId, isMoving, headsetConnected, openedInOperatingZone, ping]);
 
   if (!IS_DEMO_SIM_ENABLED) {
     return null;
@@ -115,7 +142,7 @@ export function SimulatorSheet({
           style={{ backgroundColor: "rgba(15, 23, 42, 0.45)" }}
         />
         <Drawer.Content
-          className="apple-glass fixed inset-x-0 bottom-0 z-50 mx-auto max-w-lg rounded-t-3xl px-5 pb-6 pt-3 outline-none"
+          className="apple-glass fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] max-w-lg overflow-y-auto rounded-t-3xl px-5 pb-6 pt-3 outline-none"
           style={{
             backgroundColor: "var(--bg-surface)",
             borderBottom: "none",
@@ -139,7 +166,7 @@ export function SimulatorSheet({
                 className="mt-0.5 text-xs"
                 style={{ color: "var(--text-secondary)" }}
               >
-                Ganti akun demo & atur hasil preset AI kamera F1/F2a.
+                Ganti akun, atur hasil AI, atau simulasikan kondisi kerja.
               </Drawer.Description>
             </div>
             <button
@@ -196,7 +223,7 @@ export function SimulatorSheet({
                   <button
                     key={account.myhsseId}
                     type="button"
-                    disabled={demoSwitch.isPending}
+                    disabled={demoSwitch.isPending || zoneExit.isPending}
                     onClick={() => handleSelectAccount(account.myhsseId)}
                     className="apple-pressable flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left cursor-pointer disabled:opacity-60"
                     style={{
@@ -312,12 +339,78 @@ export function SimulatorSheet({
             </p>
           </section>
 
+          <section className="mt-5 space-y-2">
+            <label className="block text-sm font-semibold">
+              Zona GPS
+              <select
+                className="mt-1 min-h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-secondary)] px-3 text-sm focus-visible:outline-[var(--tint-primary)]"
+                value={zoneId}
+                onChange={(event) => setZoneId(event.target.value)}
+                disabled={!zones?.length || zoneExit.isPending}
+              >
+                {!zones?.some((zone) => zone.id === zoneId) && (
+                  <option value={zoneId}>{zoneId}</option>
+                )}
+                {zones?.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+              </select>
+            </label>
+            <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[var(--bg-surface-secondary)] px-3 text-sm font-medium">
+              Sedang berjalan/berkendara
+              <input
+                type="checkbox"
+                role="switch"
+                className="h-5 w-5 accent-[var(--tint-primary)]"
+                checked={isMoving}
+                disabled={zoneExit.isPending}
+                onChange={(event) => setIsMoving(event.target.checked)}
+              />
+            </label>
+            <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[var(--bg-surface-secondary)] px-3 text-sm font-medium">
+              Headset tersambung
+              <input
+                type="checkbox"
+                role="switch"
+                className="h-5 w-5 accent-[var(--tint-primary)]"
+                checked={headsetConnected}
+                disabled={zoneExit.isPending}
+                onChange={(event) => setHeadsetConnected(event.target.checked)}
+              />
+            </label>
+            <AppleButton
+              variant="secondary"
+              fullWidth
+              disabled={!isActive || demoSwitch.isPending || demoReset.isPending}
+              loading={zoneExit.isPending}
+              onClick={() => zoneExit.mutate()}
+            >
+              Keluar Gate (Akhiri Shift)
+            </AppleButton>
+            {zoneExit.data && (
+              <p role="status" className="text-sm text-[var(--k3-safe)]">
+                {zoneExit.data.alreadyExited
+                  ? "Shift sudah berakhir."
+                  : `Shift berakhir. Misi Fokus: +${zoneExit.data.pointsAwarded} poin.`}
+              </p>
+            )}
+            {zoneExit.isError && (
+              <p role="alert" className="text-sm text-[var(--k3-danger)]">
+                Gagal mengakhiri shift. Coba lagi.
+              </p>
+            )}
+          </section>
+
           <div className="mt-5 flex items-center justify-between gap-2 pt-2">
             <AppleButton
               variant="secondary"
               size="sm"
               loading={demoReset.isPending}
-              onClick={() => demoReset.mutate()}
+              disabled={zoneExit.isPending}
+              onClick={() => demoReset.mutate(undefined, {
+                onSuccess: () => {
+                  resetSimState();
+                  zoneExit.reset();
+                },
+              })}
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Demo</span>
