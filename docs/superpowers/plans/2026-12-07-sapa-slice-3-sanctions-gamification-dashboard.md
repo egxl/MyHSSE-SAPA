@@ -4,7 +4,7 @@
 
 **Goal:** Deliver Slice 3 of SAPA (`F6` Tiered Sanctions & `3×24 jam` Appeals; `F7` Rolling 90-Day Points, Tiers & CSMS Leaderboards; `F8` Full 10-Panel Dashboard K3 & Induction Module Editor; `F9` BMKG Weather, K3 Notes & Worker `Info K3` / `Beranda` / `Peringkat` / `Blokir & banding` UI) on Cloudflare Workers + D1 SQLite.
 
-**Architecture:** Completes the `packages/shared`, `apps/api`, and `apps/web` monorepo deployed at `https://myhsse-sapa.havergalcms.workers.dev`. Reuses `2.5s` TanStack Query polling on Dashboard K3, D1 batch atomicity for sanction/appeal/point restoration, and Apple HIG tokens/primitives across all 15 mobile screens and 10 Dashboard K3 panels.
+**Architecture:** Completes the `packages/shared`, `apps/api`, and `apps/web` monorepo deployed at `https://myhsse-sapa.pages.dev`. Reuses `2.5s` TanStack Query polling on Dashboard K3, D1 batch atomicity for sanction/appeal/point restoration, and Apple HIG tokens/primitives across all 15 mobile screens and 10 Dashboard K3 panels.
 
 **Tech Stack:** pnpm workspaces, TypeScript, Zod, Vitest, Hono, Cloudflare Workers + Drizzle D1, React 19, TanStack Query, Tailwind CSS v4 + Apple HIG tokens + Radix UI + `motion` + `vaul`.
 

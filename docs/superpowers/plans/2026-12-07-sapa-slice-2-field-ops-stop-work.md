@@ -4,7 +4,7 @@
 
 **Goal:** Deliver Slice 2 of SAPA (`F3` Operating Zone motion lock, headset alert, aggregate zone pings & `+5` Misi Fokus; `F4` Tegur/Lapor with IndexedDB offline queue, anonymous near-miss, 60-min auto-merge & HSSE validation; `F5` Stop Work Authority with offline queue & live Dashboard K3 red banner).
 
-**Architecture:** Extends the existing Cloudflare Workers + D1 + React PWA monorepo (`packages/shared`, `apps/api`, `apps/web`) deployed at `https://myhsse-sapa.havergalcms.workers.dev`. Both `F4` reports and `F5` Stop Work share an `idb` IndexedDB offline queue with `clientId` idempotency so safety actions never block on poor port signal, while Dashboard K3 polls every `2.5s` for live Stop Work and report validation queues.
+**Architecture:** Extends the existing Cloudflare Workers + D1 + React PWA monorepo (`packages/shared`, `apps/api`, `apps/web`) deployed at `https://myhsse-sapa.pages.dev`. Both `F4` reports and `F5` Stop Work share an `idb` IndexedDB offline queue with `clientId` idempotency so safety actions never block on poor port signal, while Dashboard K3 polls every `2.5s` for live Stop Work and report validation queues.
 
 **Tech Stack:** pnpm workspaces, TypeScript, Zod, Vitest, Hono, Cloudflare Workers + Drizzle D1, React 19, TanStack Query (`2.5s` polling), `idb` (IndexedDB), Tailwind CSS v4 + Apple HIG tokens + `motion` + `vaul`.
 
