@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, RefreshCw, Sparkles, VideoOff } from "lucide-react";
+import { RefreshCw, Sparkles, VideoOff } from "lucide-react";
 import { AppleButton } from "../ui/primitives";
 
 const MAX_DIMENSION_PX = 480;
@@ -9,6 +9,7 @@ export interface CameraCaptureProps {
   label: string;
   hint?: string;
   facingMode?: "user" | "environment";
+  guide?: "selfie" | "boots" | "none";
   value: string | null;
   onCapture: (dataUrl: string) => void;
   onClear?: () => void;
@@ -54,17 +55,14 @@ function buildSimulatedJpeg(title: string): string {
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 240, 180);
-    grad.addColorStop(0, "#003c75");
-    grad.addColorStop(1, "#00529b");
-    ctx.fillStyle = grad;
+    ctx.fillStyle = "#2C2C2E";
     ctx.fillRect(0, 0, 240, 180);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.28)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(10, 10, 220, 160);
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#FFFFFF";
     ctx.font = "bold 14px system-ui, sans-serif";
     ctx.fillText("SAPA SIMULASI", 22, 46);
 
@@ -72,12 +70,78 @@ function buildSimulatedJpeg(title: string): string {
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillText(title.slice(0, 28), 22, 74);
 
-    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.fillStyle = "rgba(255,255,255,0.68)";
     ctx.font = "10px system-ui, sans-serif";
     ctx.fillText(new Date().toISOString().slice(0, 19).replace("T", " "), 22, 148);
   }
 
   return canvas.toDataURL("image/jpeg", 0.65);
+}
+
+function FramingGuideOverlay({ guide }: { guide: "selfie" | "boots" }) {
+  const caption =
+    guide === "selfie" ? "Pastikan helm & rompi terlihat" : "Arahkan ke sepatu safety";
+
+  return (
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between p-3">
+      <div className="flex flex-1 items-center justify-center w-full">
+        {guide === "selfie" ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 160 120"
+            className="h-28 w-36"
+            fill="none"
+          >
+            <path
+              d="M58 40 C58 23, 102 23, 102 40"
+              stroke="rgba(255,255,255,0.55)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            <circle
+              cx="80"
+              cy="46"
+              r="14"
+              stroke="rgba(255,255,255,0.55)"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M44 108 C46 80, 62 70, 80 70 C98 70, 114 80, 116 108"
+              stroke="rgba(255,255,255,0.55)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 160 120"
+            className="h-28 w-36"
+            fill="none"
+          >
+            <path
+              d="M52 24 L52 78 C52 84, 56 88, 62 88 L112 88 C118 88, 122 84, 122 78 C122 72, 116 68, 106 66 L86 60 L82 24 Z"
+              stroke="rgba(255,255,255,0.55)"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <line
+              x1="48"
+              y1="96"
+              x2="124"
+              y2="96"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        )}
+      </div>
+      <span className="rounded-md bg-black/55 px-2.5 py-1 type-caption font-medium text-white">
+        {caption}
+      </span>
+    </div>
+  );
 }
 
 /**
@@ -87,6 +151,7 @@ export function CameraCapture({
   label,
   hint,
   facingMode = "user",
+  guide = "none",
   value,
   onCapture,
   onClear,
@@ -204,32 +269,20 @@ export function CameraCapture({
   };
 
   return (
-    <div
-      className="rounded-2xl p-3.5"
-      style={{
-        backgroundColor: "var(--bg-surface-secondary)",
-        border: "1px solid var(--border-subtle)",
-      }}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+          <p className="type-subhead font-semibold" style={{ color: "var(--text-primary)" }}>
             {label}
           </p>
           {hint ? (
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
               {hint}
             </p>
           ) : null}
         </div>
         {value ? (
-          <span
-            className="rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold"
-            style={{
-              backgroundColor: "var(--k3-safe-soft)",
-              color: "var(--k3-safe)",
-            }}
-          >
+          <span className="rounded-md bg-black/50 px-2 py-0.5 type-caption font-semibold apple-tabular text-white">
             {formatKb(measureDataUrlBytes(value))}
           </span>
         ) : null}
@@ -237,12 +290,13 @@ export function CameraCapture({
 
       {value ? (
         <div className="space-y-2.5">
-          <img
-            src={value}
-            alt={label}
-            className="h-48 w-full rounded-xl object-cover"
-            style={{ border: "1px solid var(--border-subtle)" }}
-          />
+          <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-black">
+            <img
+              src={value}
+              alt={label}
+              className="h-full w-full object-contain"
+            />
+          </div>
           <AppleButton
             variant="secondary"
             size="sm"
@@ -257,13 +311,10 @@ export function CameraCapture({
       ) : cameraState === "error" ? (
         <div
           className="flex flex-col items-center justify-center gap-3 rounded-xl px-4 py-6 text-center"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            border: "1px dashed var(--border-subtle)",
-          }}
+          style={{ backgroundColor: "var(--fill)" }}
         >
           <VideoOff className="h-7 w-7" style={{ color: "var(--k3-warn)" }} />
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          <p className="type-footnote leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {errorMessage}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
@@ -289,47 +340,45 @@ export function CameraCapture({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div
-            className="relative overflow-hidden rounded-xl"
-            style={{
-              backgroundColor: "#0f172a",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
+          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-black">
             <video
               ref={videoRef}
               playsInline
               muted
               autoPlay
-              className="h-48 w-full object-cover"
+              className="h-full w-full object-cover"
             />
+            {guide !== "none" ? <FramingGuideOverlay guide={guide} /> : null}
             {cameraState !== "ready" ? (
-              <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-300">
+              <div className="absolute inset-0 flex items-center justify-center type-footnote text-white/75">
                 Menyiapkan kamera...
               </div>
             ) : null}
           </div>
-          <div className="flex gap-2">
-            <AppleButton
-              variant="primary"
-              size="sm"
-              fullWidth
+
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--fill)] px-4 py-2.5">
+            <span className="w-20" />
+            <button
+              type="button"
+              aria-label="Ambil Foto"
               disabled={disabled || cameraState !== "ready"}
               onClick={handleSnap}
+              className="apple-pressable flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-[3px] border-white bg-black/20 p-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Camera className="h-4 w-4" />
-              <span>Ambil Foto</span>
-            </AppleButton>
-            <AppleButton
-              variant="secondary"
-              size="sm"
-              disabled={disabled}
-              onClick={handleUseSimulation}
-              title="Gunakan foto simulasi"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>Simulasi</span>
-            </AppleButton>
+              <span className="h-full w-full rounded-full bg-white" />
+            </button>
+            <div className="flex w-20 justify-end">
+              <AppleButton
+                variant="secondary"
+                size="sm"
+                disabled={disabled}
+                onClick={handleUseSimulation}
+                title="Gunakan foto simulasi"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Sim</span>
+              </AppleButton>
+            </div>
           </div>
         </div>
       )}

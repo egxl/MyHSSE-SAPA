@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import type { AccessStatus } from "@sapa/shared";
 import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useCurrentUser, type WeatherInfoK3Response } from "../lib/api";
-import { AppleButton, GlassCard, StatusPill } from "../ui/primitives";
+import { AppleButton, GlassCard, StatusLabel } from "../ui/primitives";
 
 interface QuizQuestion {
   id: string;
@@ -62,8 +62,12 @@ interface F2bCompleteResponse {
 
 const FALLBACK_SIM_DURATION_SEC = 5;
 
+function withVideoPosterFrame(url: string): string {
+  return url.includes("#") ? url : `${url}#t=0.1`;
+}
+
 /**
- * Screen 4 (F2b): Dark BMKG weather card + amber CATATAN CUACA K3, unskippable induction video,
+ * Screen 4 (F2b): BMKG weather card + CATATAN CUACA K3, unskippable induction video,
  * 3-question quiz with inline explanation retry, and +10 points activation.
  */
 export function F2bBriefingQuizPage() {
@@ -148,8 +152,8 @@ export function F2bBriefingQuizPage() {
   if (userLoading || statusQuery.isLoading) {
     return (
       <GlassCard>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Memuat materi induksi & cuaca BMKG...
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
+          Memuat materi induksi &amp; cuaca BMKG...
         </p>
       </GlassCard>
     );
@@ -158,7 +162,7 @@ export function F2bBriefingQuizPage() {
   if (!user) {
     return (
       <GlassCard className="space-y-3">
-        <h2 className="apple-display text-lg font-bold">Masuk Diperlukan</h2>
+        <h2 className="type-title-3">Masuk Diperlukan</h2>
         <AppleButton onClick={() => navigate("/login")}>Ke Halaman Masuk</AppleButton>
       </GlassCard>
     );
@@ -169,16 +173,13 @@ export function F2bBriefingQuizPage() {
       <GlassCard
         padding="lg"
         className="space-y-2"
-        style={{
-          borderColor: "var(--k3-danger)",
-          backgroundColor: "var(--k3-danger-soft)",
-        }}
+        style={{ backgroundColor: "var(--k3-danger-soft)" }}
       >
         <div className="flex items-center gap-2" style={{ color: "var(--k3-danger)" }}>
           <ShieldAlert className="h-5 w-5" />
-          <h1 className="apple-display text-lg font-bold">Akses Diblokir</h1>
+          <h1 className="type-title-3">Akses Diblokir</h1>
         </div>
-        <p className="text-xs" style={{ color: "var(--text-primary)" }}>
+        <p className="type-footnote" style={{ color: "var(--text-primary)" }}>
           Hubungi Tim HSSE untuk pemulihan akses sebelum mengikuti induksi.
         </p>
       </GlassCard>
@@ -191,9 +192,9 @@ export function F2bBriefingQuizPage() {
       <GlassCard padding="lg" className="space-y-3">
         <div className="flex items-center gap-2" style={{ color: "var(--k3-safe)" }}>
           <ShieldCheck className="h-6 w-6" />
-          <h1 className="apple-display text-xl font-bold">Akses tetap aktif (maks. 24 jam)</h1>
+          <h1 className="type-title-2">Akses tetap aktif (maks. 24 jam)</h1>
         </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Induksi harian Anda sudah selesai dan akses aktif.
         </p>
         <AppleButton fullWidth onClick={() => navigate("/worker")}>
@@ -211,8 +212,8 @@ export function F2bBriefingQuizPage() {
   if (!sessionId || ppePendingGate) {
     return (
       <GlassCard padding="lg" className="space-y-3">
-        <h2 className="apple-display text-lg font-bold">Pemeriksaan APD Belum Selesai</h2>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <h2 className="type-title-3">Pemeriksaan APD Belum Selesai</h2>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           {ppePendingGate
             ? "Foto APD Anda masih menunggu verifikasi Petugas Gate."
             : "Selesaikan pemeriksaan APD (F2a) terlebih dahulu sebelum induksi F2b."}
@@ -276,56 +277,51 @@ export function F2bBriefingQuizPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <GlassCard padding="md">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: "var(--tint-primary)" }}
-            >
-              Tahap F2b · Briefing & Kuis K3
-            </p>
-            <h1 className="apple-display mt-0.5 text-xl font-bold">Induksi Keselamatan Harian</h1>
-          </div>
-          <StatusPill status={user.accessStatus} size="sm" />
+    <div className="space-y-5">
+      <div>
+        <p className="type-footnote font-semibold" style={{ color: "var(--tint-primary)" }}>
+          Tahap F2b · Briefing &amp; Kuis K3
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="type-large-title">Induksi Harian</h1>
+          <StatusLabel status={user.accessStatus} />
         </div>
-      </GlassCard>
+      </div>
 
-      {/* Dark BMKG Weather Card */}
-      <section
-        aria-label="Informasi Cuaca BMKG"
-        className="rounded-2xl p-4 text-slate-100 shadow-md"
-        style={{
-          background: "linear-gradient(145deg, #0b1322 0%, #162238 100%)",
-          border: "1px solid rgba(148, 163, 184, 0.22)",
-        }}
-      >
+      <GlassCard aria-label="Informasi Cuaca BMKG" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CloudRainWind className="h-5 w-5 text-sky-400" />
-            <h2 className="apple-display text-base font-bold text-white">
-              Cuaca Maritim BMKG
-            </h2>
+            <CloudRainWind className="h-5 w-5" style={{ color: "var(--tint-primary)" }} />
+            <h2 className="type-headline">Cuaca Maritim BMKG</h2>
           </div>
-          <span className="rounded-full bg-slate-800/90 px-2.5 py-0.5 text-[0.6875rem] font-semibold text-sky-300">
+          <span className="type-footnote font-semibold" style={{ color: "var(--tint-primary)" }}>
             {snapshot?.condition ?? "Data BMKG"}
           </span>
         </div>
 
         {snapshot ? (
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl bg-slate-900/70 px-3 py-2">
-              <span className="block text-[0.6875rem] text-slate-400">Angin / Gust</span>
-              <span className="mt-0.5 flex items-center gap-1 font-semibold text-white">
-                <Wind className="h-3.5 w-3.5 text-sky-400" />
-                {snapshot.windKnots} kt (gust {snapshot.gustKnots} kt · {snapshot.windDir})
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-[10px] bg-[var(--fill)] p-3">
+              <span className="block type-caption" style={{ color: "var(--text-secondary)" }}>
+                Angin / Gust
+              </span>
+              <span className="mt-1 flex items-center gap-1 type-title-3 apple-tabular">
+                <Wind className="h-4 w-4 shrink-0" style={{ color: "var(--tint-primary)" }} />
+                <span>{snapshot.windKnots} kt</span>
+              </span>
+              <span className="block type-caption apple-tabular" style={{ color: "var(--text-secondary)" }}>
+                Gust {snapshot.gustKnots} kt · {snapshot.windDir}
               </span>
             </div>
-            <div className="rounded-xl bg-slate-900/70 px-3 py-2">
-              <span className="block text-[0.6875rem] text-slate-400">Gelombang / Visibilitas</span>
-              <span className="mt-0.5 block font-semibold text-white">
-                {snapshot.waveMeters} m · {snapshot.visibilityKm} km
+            <div className="rounded-[10px] bg-[var(--fill)] p-3">
+              <span className="block type-caption" style={{ color: "var(--text-secondary)" }}>
+                Gelombang / Visibilitas
+              </span>
+              <span className="mt-1 block type-title-3 apple-tabular">
+                {snapshot.waveMeters} m
+              </span>
+              <span className="block type-caption apple-tabular" style={{ color: "var(--text-secondary)" }}>
+                Visibilitas {snapshot.visibilityKm} km
               </span>
             </div>
           </div>
@@ -333,20 +329,17 @@ export function F2bBriefingQuizPage() {
 
         {advisoryNote ? (
           <div
-            className="mt-3 rounded-xl p-3"
-            style={{
-              backgroundColor: "rgba(245, 158, 11, 0.16)",
-              border: "1px solid rgba(251, 191, 36, 0.45)",
-            }}
+            className="rounded-xl p-3 space-y-1.5"
+            style={{ backgroundColor: "var(--k3-warn-soft)" }}
           >
-            <p className="text-xs font-extrabold tracking-wider text-amber-300">
-              CATATAN CUACA K3
+            <p className="type-footnote font-semibold" style={{ color: "var(--k3-warn)" }}>
+              Catatan Cuaca K3
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-amber-50">
+            <p className="type-subhead leading-relaxed" style={{ color: "var(--text-primary)" }}>
               {advisoryNote.meaningText}
             </p>
             {advisoryNote.precautions.length > 0 ? (
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-amber-100">
+              <ul className="list-disc space-y-1 pl-4 type-footnote" style={{ color: "var(--text-secondary)" }}>
                 {advisoryNote.precautions.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
@@ -355,42 +348,41 @@ export function F2bBriefingQuizPage() {
           </div>
         ) : null}
 
-        <p className="mt-2.5 text-[0.6875rem] text-slate-400">
+        <p className="type-caption" style={{ color: "var(--text-secondary)" }}>
           Catatan: informasi cuaca bersifat himbauan keselamatan (advisory); keputusan operasional
           tetap berada di pengawas terminal.
         </p>
 
-        <label className="mt-3 flex items-start gap-2.5 rounded-xl bg-slate-900/75 px-3 py-2.5 text-xs text-slate-100 cursor-pointer">
+        <label className="flex items-start gap-2.5 rounded-[10px] bg-[var(--fill)] px-3 py-2.5 type-footnote cursor-pointer">
           <input
             type="checkbox"
             checked={weatherAck}
             onChange={(e) => setWeatherAck(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded accent-sky-400"
+            className="mt-0.5 h-4 w-4 rounded accent-[var(--tint-primary)]"
           />
           <span>Saya telah membaca dan memahami informasi cuaca K3 sebelum bekerja.</span>
         </label>
-      </section>
+      </GlassCard>
 
-      {/* Unskippable Video Player */}
       <GlassCard className="space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <Video className="h-4 w-4" style={{ color: "var(--tint-primary)" }} />
-              <h2 className="apple-display text-base font-bold">
+              <h2 className="type-headline">
                 {activeModule?.title ?? "Video Induksi Keselamatan"}
               </h2>
             </div>
             {activeModule?.sourceClusterNote ? (
-              <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p className="mt-0.5 type-footnote" style={{ color: "var(--text-secondary)" }}>
                 Fokus hari ini: {activeModule.sourceClusterNote}
               </p>
             ) : null}
           </div>
           {videoCompleted ? (
             <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-              style={{ backgroundColor: "var(--k3-safe-soft)", color: "var(--k3-safe)" }}
+              className="inline-flex shrink-0 items-center gap-1 type-footnote font-semibold"
+              style={{ color: "var(--k3-safe)" }}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               Selesai
@@ -401,9 +393,10 @@ export function F2bBriefingQuizPage() {
         {!videoFallbackMode && activeModule?.videoUrl ? (
           <video
             ref={videoRef}
-            src={activeModule.videoUrl}
+            src={withVideoPosterFrame(activeModule.videoUrl)}
             controls
             playsInline
+            preload="metadata"
             onError={() => setVideoFallbackMode(true)}
             onTimeUpdate={(e) => {
               const current = e.currentTarget.currentTime;
@@ -417,19 +410,13 @@ export function F2bBriefingQuizPage() {
               }
             }}
             onEnded={() => setVideoCompleted(true)}
-            className="h-48 w-full rounded-xl bg-slate-950 object-cover"
+            className="aspect-video w-full rounded-xl bg-black object-contain"
           />
         ) : (
-          <div
-            className="rounded-xl p-4 space-y-3"
-            style={{
-              backgroundColor: "var(--bg-surface-secondary)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between text-xs">
+          <div className="rounded-xl bg-[var(--fill)] p-4 space-y-3">
+            <div className="flex items-center justify-between type-footnote">
               <span className="font-semibold">Briefing Video Terpandu (Tidak Dapat Dilewati)</span>
-              <span style={{ color: "var(--text-secondary)" }}>
+              <span className="apple-tabular" style={{ color: "var(--text-secondary)" }}>
                 {simElapsedSec}s / {FALLBACK_SIM_DURATION_SEC}s
               </span>
             </div>
@@ -455,7 +442,7 @@ export function F2bBriefingQuizPage() {
                 <span>{simPlaying ? "Jeda Video" : "Putar Video Induksi"}</span>
               </AppleButton>
             ) : (
-              <p className="text-xs font-semibold" style={{ color: "var(--k3-safe)" }}>
+              <p className="type-footnote font-semibold" style={{ color: "var(--k3-safe)" }}>
                 Video induksi selesai ditonton. Silakan jawab kuis di bawah.
               </p>
             )}
@@ -463,11 +450,10 @@ export function F2bBriefingQuizPage() {
         )}
       </GlassCard>
 
-      {/* 3-Question Quiz */}
       <GlassCard className="space-y-4">
         <div className="flex items-center gap-2">
           <HelpCircle className="h-4 w-4" style={{ color: "var(--tint-primary)" }} />
-          <h2 className="apple-display text-base font-bold">
+          <h2 className="type-headline">
             Kuis Singkat Induksi ({quiz.length} Pertanyaan)
           </h2>
         </div>
@@ -478,15 +464,12 @@ export function F2bBriefingQuizPage() {
             return (
               <div
                 key={q.id}
-                className="rounded-2xl p-3.5 space-y-2.5"
+                className="rounded-xl p-3.5 space-y-2.5"
                 style={{
-                  backgroundColor: "var(--bg-surface-secondary)",
-                  border: isWrong
-                    ? "1.5px solid var(--k3-danger)"
-                    : "1px solid var(--border-subtle)",
+                  backgroundColor: isWrong ? "var(--k3-danger-soft)" : "var(--fill)",
                 }}
               >
-                <p className="text-sm font-semibold">
+                <p className="type-subhead font-semibold">
                   {qIdx + 1}. {q.question}
                 </p>
                 <div className="space-y-1.5">
@@ -495,14 +478,11 @@ export function F2bBriefingQuizPage() {
                     return (
                       <label
                         key={optIdx}
-                        className="flex items-start gap-2.5 rounded-xl px-3 py-2 text-xs leading-relaxed cursor-pointer"
+                        className="flex items-start gap-2.5 rounded-[10px] px-3 py-2.5 type-footnote leading-relaxed cursor-pointer"
                         style={{
-                          backgroundColor: selected
-                            ? "var(--tint-primary-soft)"
-                            : "var(--bg-surface)",
-                          border: selected
-                            ? "1px solid var(--tint-primary)"
-                            : "1px solid var(--border-subtle)",
+                          backgroundColor: "var(--bg-surface)",
+                          color: selected ? "var(--tint-primary)" : "var(--text-primary)",
+                          fontWeight: selected ? 600 : 400,
                         }}
                       >
                         <input
@@ -520,9 +500,9 @@ export function F2bBriefingQuizPage() {
                 {isWrong && q.explanation ? (
                   <p
                     role="alert"
-                    className="rounded-xl px-3 py-2 text-xs font-medium"
+                    className="rounded-xl px-3 py-2 type-footnote font-medium"
                     style={{
-                      backgroundColor: "var(--k3-danger-soft)",
+                      backgroundColor: "var(--bg-surface)",
                       color: "var(--k3-danger)",
                     }}
                   >
@@ -535,14 +515,14 @@ export function F2bBriefingQuizPage() {
         </div>
 
         {quizFeedback ? (
-          <p className="text-xs font-semibold" style={{ color: "var(--k3-danger)" }}>
+          <p className="type-footnote font-semibold" style={{ color: "var(--k3-danger)" }}>
             {quizFeedback}
           </p>
         ) : null}
 
         {completeMutation.isError &&
         !(completeMutation.error instanceof ApiError && completeMutation.error.code === "QUIZ_FAILED") ? (
-          <p className="text-xs font-semibold" style={{ color: "var(--k3-danger)" }}>
+          <p className="type-footnote font-semibold" style={{ color: "var(--k3-danger)" }}>
             {completeMutation.error instanceof ApiError
               ? completeMutation.error.message
               : "Gagal menyelesaikan induksi F2b."}
@@ -557,7 +537,7 @@ export function F2bBriefingQuizPage() {
           loading={completeMutation.isPending}
           onClick={handleSubmitQuiz}
         >
-          Selesaikan Induksi & Aktifkan Akses (+10 Poin)
+          Selesaikan Induksi &amp; Aktifkan Akses (+10 Poin)
         </AppleButton>
       </GlassCard>
     </div>

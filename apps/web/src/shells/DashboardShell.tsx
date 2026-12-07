@@ -9,7 +9,7 @@ import {
   useDemoSwitch,
 } from "../lib/api";
 import { DEMO_ACCOUNTS, SimulatorSheet } from "../components/SimulatorSheet";
-import { AppleButton, StatusPill, ThemeToggle } from "../ui/primitives";
+import { AppleButton, SegmentedControl, StatusLabel, ThemeToggle } from "../ui/primitives";
 
 export interface DashboardShellProps {
   children?: ReactNode;
@@ -41,89 +41,58 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
-        className="apple-chrome sticky top-0 z-30 border-b"
-        style={{ borderColor: "var(--border-subtle)" }}
+        className="apple-chrome sticky top-0 z-30 border-b-[0.5px]"
+        style={{ borderColor: "var(--separator)" }}
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="Logo SAPA"
-              className="h-9 w-9 shrink-0 rounded-xl object-cover"
-            />
-            <div className="min-w-0">
-              <h1 className="apple-display truncate text-sm font-bold sm:text-base">
-                {APP_NAME} · Dashboard K3 | Terminal Petikemas
-              </h1>
-              {user ? (
-                <div className="mt-0.5 flex items-center gap-2 text-xs">
-                  <span style={{ color: "var(--text-secondary)" }}>
-                    {user.name} ({user.myhsseId})
-                  </span>
-                  <StatusPill status={user.accessStatus} size="sm" />
-                </div>
-              ) : null}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h1 className="type-headline truncate">{APP_NAME}</h1>
+              <span className="type-footnote" style={{ color: "var(--text-secondary)" }}>
+                Dashboard K3 · Terminal Petikemas
+              </span>
             </div>
+            {user ? (
+              <div className="mt-0.5 flex flex-wrap items-center gap-2.5 type-footnote">
+                <span style={{ color: "var(--text-secondary)" }}>
+                  {user.name} ({user.myhsseId})
+                </span>
+                <StatusLabel status={user.accessStatus} />
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {IS_DEMO_SIM_ENABLED ? (
               <>
-                <div
-                  role="group"
-                  aria-label="Demo role switcher"
-                  className="inline-flex items-center rounded-xl p-1 gap-1"
-                  style={{
-                    backgroundColor: "var(--bg-surface-secondary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  {DEMO_ACCOUNTS.map((account) => {
-                    const isActive = user?.myhsseId === account.myhsseId;
-                    return (
-                      <button
-                        key={account.myhsseId}
-                        type="button"
-                        disabled={demoSwitch.isPending}
-                        onClick={() =>
-                          demoSwitch.mutate(
-                            { myhsseId: account.myhsseId },
-                            {
-                              onSuccess: () => onSwitchAccount?.(account.myhsseId),
-                            },
-                          )
-                        }
-                        className="apple-pressable rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-60"
-                        style={{
-                          backgroundColor: isActive
-                            ? "var(--tint-primary)"
-                            : "transparent",
-                          color: isActive
-                            ? "var(--text-on-tint)"
-                            : "var(--text-secondary)",
-                        }}
-                      >
-                        {account.roleLabel}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SegmentedControl
+                  ariaLabel="Demo role switcher"
+                  disabled={demoSwitch.isPending}
+                  value={user?.myhsseId ?? ""}
+                  items={DEMO_ACCOUNTS.map((account) => ({
+                    value: account.myhsseId,
+                    label: account.roleLabel,
+                  }))}
+                  onChange={(myhsseId) =>
+                    demoSwitch.mutate(
+                      { myhsseId },
+                      {
+                        onSuccess: () => onSwitchAccount?.(myhsseId),
+                      },
+                    )
+                  }
+                />
 
-                <button
-                  type="button"
+                <AppleButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setSimOpen(true)}
                   aria-label="Buka simulator preset AI"
                   title="Preset AI & Simulator"
-                  className="apple-pressable inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--tint-primary-soft)",
-                    color: "var(--tint-primary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Simulator</span>
-                </button>
+                </AppleButton>
 
                 <AppleButton
                   variant="secondary"
@@ -151,8 +120,8 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-        {children ?? <Outlet />}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="space-y-8">{children ?? <Outlet />}</div>
       </main>
 
       {IS_DEMO_SIM_ENABLED ? (

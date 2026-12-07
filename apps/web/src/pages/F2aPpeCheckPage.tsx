@@ -21,7 +21,7 @@ import {
   useSimPreset,
   type SimAiPreset,
 } from "../lib/api";
-import { AppleButton, GlassCard, StatusPill } from "../ui/primitives";
+import { AppleButton, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
 
 interface InductionStatusResponse {
   accessStatus: AccessStatus;
@@ -209,7 +209,7 @@ export function F2aPpeCheckPage() {
   if (userLoading) {
     return (
       <GlassCard>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Memuat status pemeriksaan APD...
         </p>
       </GlassCard>
@@ -219,8 +219,8 @@ export function F2aPpeCheckPage() {
   if (!user) {
     return (
       <GlassCard className="space-y-3">
-        <h2 className="apple-display text-lg font-bold">Masuk Diperlukan</h2>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <h2 className="type-title-3">Masuk Diperlukan</h2>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Silakan masuk menggunakan ID MyHSSE Anda untuk melanjutkan cek APD (F2a).
         </p>
         <AppleButton onClick={() => navigate("/login")}>Ke Halaman Masuk</AppleButton>
@@ -234,11 +234,11 @@ export function F2aPpeCheckPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2" style={{ color: "var(--k3-warn)" }}>
             <ShieldAlert className="h-6 w-6 shrink-0" />
-            <h1 className="apple-display text-xl font-bold">Verifikasi F1 Diperlukan</h1>
+            <h1 className="type-title-2">Verifikasi F1 Diperlukan</h1>
           </div>
-          <StatusPill status={user.accessStatus} size="sm" />
+          <StatusLabel status={user.accessStatus} />
         </div>
-        <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead leading-relaxed" style={{ color: "var(--text-secondary)" }}>
           Anda harus menyelesaikan verifikasi identitas MyHSSE dan uji liveness wajah (F1) terlebih
           dahulu sebelum melakukan pemeriksaan APD harian (F2a).
         </p>
@@ -254,23 +254,20 @@ export function F2aPpeCheckPage() {
       <GlassCard
         padding="lg"
         className="space-y-3"
-        style={{
-          borderColor: "var(--k3-danger)",
-          backgroundColor: "var(--k3-danger-soft)",
-        }}
+        style={{ backgroundColor: "var(--k3-danger-soft)" }}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2" style={{ color: "var(--k3-danger)" }}>
             <ShieldAlert className="h-6 w-6 shrink-0" />
-            <h1 className="apple-display text-xl font-bold">Akses Diblokir</h1>
+            <h1 className="type-title-2">Akses Diblokir</h1>
           </div>
-          <StatusPill status="blocked" size="sm" />
+          <StatusLabel status="blocked" />
         </div>
-        <p className="text-sm leading-relaxed" style={{ color: "var(--text-primary)" }}>
-          Akses kerja Anda saat ini sedang dibekukan (`403 ACCESS_BLOCKED`). Pemeriksaan APD tidak
+        <p className="type-subhead leading-relaxed" style={{ color: "var(--text-primary)" }}>
+          Akses kerja Anda saat ini sedang dibekukan (<code>403 ACCESS_BLOCKED</code>). Pemeriksaan APD tidak
           dapat dilanjutkan secara mandiri.
         </p>
-        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
           Hubungi <strong>Tim HSSE Terminal</strong> untuk verifikasi dan pemulihan akses.
         </p>
       </GlassCard>
@@ -283,13 +280,13 @@ export function F2aPpeCheckPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2" style={{ color: "var(--k3-safe)" }}>
             <ShieldCheck className="h-6 w-6 shrink-0" />
-            <h1 className="apple-display text-xl font-bold">
+            <h1 className="type-title-2">
               Akses tetap aktif (maks. 24 jam)
             </h1>
           </div>
-          <StatusPill status="active" size="sm" />
+          <StatusLabel status="active" />
         </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Induksi harian dan pemeriksaan APD Anda masih berlaku hingga{" "}
           <strong>{formatDateTime(effectiveExpiry)}</strong>.
         </p>
@@ -305,10 +302,10 @@ export function F2aPpeCheckPage() {
       <GlassCard padding="lg" className="space-y-4">
         <div className="flex items-center gap-2" style={{ color: "var(--k3-safe)" }}>
           <CheckCircle2 className="h-6 w-6 shrink-0" />
-          <h1 className="apple-display text-xl font-bold">APD Disetujui Petugas Gate</h1>
+          <h1 className="type-title-2">APD Disetujui Petugas Gate</h1>
         </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Petugas Gate telah memverifikasi foto APD Anda. Lanjutkan ke Briefing Cuaca & Kuis (F2b)
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
+          Petugas Gate telah memverifikasi foto APD Anda. Lanjutkan ke Briefing Cuaca &amp; Kuis (F2b)
           untuk mengaktifkan akses kerja 24 jam.
         </p>
         <AppleButton
@@ -329,22 +326,25 @@ export function F2aPpeCheckPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2" style={{ color: "var(--k3-warn)" }}>
             <Clock className="h-6 w-6 shrink-0" />
-            <h1 className="apple-display text-xl font-bold">Menunggu Petugas Gate</h1>
+            <h1 className="type-title-2">Menunggu Petugas Gate</h1>
           </div>
-          <StatusPill status={user.accessStatus} size="sm" />
+          <StatusLabel status={user.accessStatus} />
         </div>
-        <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead leading-relaxed" style={{ color: "var(--text-secondary)" }}>
           Hasil AI berada pada ambang ragu-ragu (<em>review</em>). Foto Anda telah masuk ke antrean
           Petugas Gate (target verifikasi <strong>&le; 5 menit</strong>).
         </p>
         <div
-          className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium"
+          className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 type-footnote font-medium"
           style={{
             backgroundColor: "var(--k3-warn-soft)",
             color: "var(--k3-warn)",
           }}
         >
-          <span className="inline-block h-2 w-2 rounded-full bg-current animate-pulse" />
+          <span
+            aria-hidden="true"
+            className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-current border-t-transparent animate-spin"
+          />
           <span>Memeriksa keputusan Petugas Gate secara otomatis...</span>
         </div>
       </GlassCard>
@@ -359,43 +359,35 @@ export function F2aPpeCheckPage() {
     declarationAccepted;
 
   return (
-    <div className="space-y-4">
-      <GlassCard padding="md">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: "var(--tint-primary)" }}
-            >
-              Tahap F2a · Pemeriksaan APD Harian
-            </p>
-            <h1 className="apple-display mt-0.5 text-xl font-bold">Foto & Checklist APD</h1>
-          </div>
-          <StatusPill status={user.accessStatus} size="sm" />
+    <div className="space-y-5">
+      <div>
+        <p className="type-footnote font-semibold" style={{ color: "var(--tint-primary)" }}>
+          Tahap F2a · Pemeriksaan APD Harian
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="type-large-title">Foto &amp; Checklist APD</h1>
+          <StatusLabel status={user.accessStatus} />
         </div>
-        <p className="mt-1.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+        <p className="mt-1 type-subhead" style={{ color: "var(--text-secondary)" }}>
           Ambil 2 foto APD sebelum memasuki area operasi pelabuhan.
         </p>
-      </GlassCard>
+      </div>
 
       {incompleteAlert || isGateRetake ? (
         <GlassCard
           padding="md"
           role="alert"
-          style={{
-            borderColor: "var(--k3-danger)",
-            backgroundColor: "var(--k3-danger-soft)",
-          }}
+          style={{ backgroundColor: "var(--k3-danger-soft)" }}
         >
           <div className="flex items-start gap-2.5">
             <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--k3-danger)" }} />
             <div className="space-y-2">
-              <p className="text-sm font-bold" style={{ color: "var(--k3-danger)" }}>
+              <p className="type-subhead font-bold" style={{ color: "var(--k3-danger)" }}>
                 {isGateRetake
                   ? "Petugas Gate Meminta Foto Ulang APD"
                   : "APD Tidak Lengkap / Foto Kurang Jelas"}
               </p>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
+              <p className="type-footnote leading-relaxed" style={{ color: "var(--text-primary)" }}>
                 {isGateRetake
                   ? "Pastikan helm, rompi reflektif, dan sepatu safety terlihat jelas lalu ambil foto ulang."
                   : incompleteAlert}
@@ -409,11 +401,12 @@ export function F2aPpeCheckPage() {
         </GlassCard>
       ) : null}
 
-      <GlassCard className="space-y-4">
+      <GlassCard className="space-y-5">
         <CameraCapture
           label="1. Foto Selfie Setengah Badan"
           hint="Wajah, helm safety, dan rompi reflektif harus terlihat jelas."
           facingMode="user"
+          guide="selfie"
           value={selfieDataUrl}
           onCapture={(url) => {
             setSelfieDataUrl(url);
@@ -428,6 +421,7 @@ export function F2aPpeCheckPage() {
           label="2. Foto Sepatu Safety"
           hint="Arahkan kamera ke sepatu safety yang sedang dipakai."
           facingMode="environment"
+          guide="boots"
           value={bootsDataUrl}
           onCapture={(url) => {
             setBootsDataUrl(url);
@@ -439,13 +433,12 @@ export function F2aPpeCheckPage() {
         />
       </GlassCard>
 
-      <GlassCard className="space-y-3">
-        <div className="flex items-center gap-2">
-          <HardHat className="h-4 w-4" style={{ color: "var(--tint-primary)" }} />
-          <h2 className="apple-display text-base font-bold">Checklist APD Wajib</h2>
-        </div>
-
-        <div className="space-y-2">
+      <div>
+        <SectionHeader className="flex items-center gap-1.5">
+          <HardHat className="h-3.5 w-3.5" style={{ color: "var(--tint-primary)" }} />
+          <span>Checklist APD Wajib</span>
+        </SectionHeader>
+        <GlassCard inset>
           {[
             { id: "helm", label: "Helm Safety terpasang & tali dagu terkunci", checked: helmetChecked, set: setHelmetChecked },
             { id: "rompi", label: "Rompi Reflektif (high-visibility) terpasang rapi", checked: vestChecked, set: setVestChecked },
@@ -453,29 +446,24 @@ export function F2aPpeCheckPage() {
           ].map((item) => (
             <label
               key={item.id}
-              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-surface-secondary)",
-                border: "1px solid var(--border-subtle)",
-              }}
+              className="flex items-center gap-3 px-4 py-3 type-subhead cursor-pointer"
             >
               <input
                 type="checkbox"
                 checked={item.checked}
                 onChange={(e) => item.set(e.target.checked)}
-                className="h-4 w-4 rounded accent-[var(--tint-primary)]"
+                className="h-4 w-4 shrink-0 rounded accent-[var(--tint-primary)]"
               />
               <span>{item.label}</span>
             </label>
           ))}
-        </div>
+        </GlassCard>
+      </div>
 
+      <GlassCard className="space-y-3">
         <label
-          className="flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-xs leading-relaxed cursor-pointer"
-          style={{
-            backgroundColor: "var(--k3-warn-soft)",
-            border: "1px solid var(--border-subtle)",
-          }}
+          className="flex items-start gap-2.5 rounded-xl px-3.5 py-3 type-footnote leading-relaxed cursor-pointer"
+          style={{ backgroundColor: "var(--k3-warn-soft)" }}
         >
           <input
             type="checkbox"
@@ -490,7 +478,7 @@ export function F2aPpeCheckPage() {
         </label>
 
         {ppeMutation.isError && !blockedError ? (
-          <p className="text-xs font-medium" style={{ color: "var(--k3-danger)" }}>
+          <p className="type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
             {ppeMutation.error instanceof ApiError
               ? ppeMutation.error.message
               : "Gagal mengirim pemeriksaan APD."}

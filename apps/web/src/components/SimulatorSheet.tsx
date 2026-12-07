@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import { useLocation } from "react-router-dom";
-import { Check, Cpu, RotateCcw, Shield, UserCheck, Users, X } from "lucide-react";
+import { Check, RotateCcw, Shield, UserCheck, X } from "lucide-react";
 import type { UserRole } from "@sapa/shared";
 import {
   IS_DEMO_SIM_ENABLED,
@@ -14,7 +14,7 @@ import {
   useZones,
   type SimAiPreset,
 } from "../lib/api";
-import { AppleButton, StatusPill } from "../ui/primitives";
+import { AppleButton, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
 
 export interface DemoAccountOption {
   label: string;
@@ -61,7 +61,6 @@ const AI_PRESET_OPTIONS: Array<{
   badge: string;
   description: string;
   toneVar: string;
-  softVar: string;
 }> = [
   {
     id: "lolos",
@@ -69,7 +68,6 @@ const AI_PRESET_OPTIONS: Array<{
     badge: "passed",
     description: "F1/F2a AI >= 0.75 · Semua APD lengkap",
     toneVar: "var(--k3-safe)",
-    softVar: "var(--k3-safe-soft)",
   },
   {
     id: "ragu",
@@ -77,7 +75,6 @@ const AI_PRESET_OPTIONS: Array<{
     badge: "review",
     description: "F1/F2a AI 0.45–0.74 · Masuk antrean Petugas Gate",
     toneVar: "var(--k3-warn)",
-    softVar: "var(--k3-warn-soft)",
   },
   {
     id: "tidak_lengkap",
@@ -85,7 +82,6 @@ const AI_PRESET_OPTIONS: Array<{
     badge: "incomplete",
     description: "F1/F2a AI < 0.45 · Wajib foto ulang APD",
     toneVar: "var(--k3-danger)",
-    softVar: "var(--k3-danger-soft)",
   },
 ];
 
@@ -149,33 +145,27 @@ export function SimulatorSheet({
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
-        <Drawer.Overlay
-          className="fixed inset-0 z-50"
-          style={{ backgroundColor: "rgba(15, 23, 42, 0.45)" }}
-        />
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <Drawer.Content
-          className="apple-glass fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] max-w-lg overflow-y-auto rounded-t-3xl px-5 pb-6 pt-3 outline-none"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderBottom: "none",
-          }}
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] max-w-lg overflow-y-auto rounded-t-2xl px-5 pb-6 pt-3 outline-none"
+          style={{ backgroundColor: "var(--bg-elevated)" }}
         >
           <div
             aria-hidden="true"
-            className="mx-auto mb-4 h-1.5 w-10 rounded-full"
-            style={{ backgroundColor: "var(--border-subtle)" }}
+            className="mx-auto mb-4 h-1.5 w-9 rounded-full"
+            style={{ backgroundColor: "var(--fill-strong)" }}
           />
 
           <div className="flex items-start justify-between gap-3">
             <div>
               <Drawer.Title
-                className="apple-display text-lg font-bold"
+                className="type-title-3"
                 style={{ color: "var(--text-primary)" }}
               >
                 Simulator Demo SAPA
               </Drawer.Title>
               <Drawer.Description
-                className="mt-0.5 text-xs"
+                className="mt-0.5 type-footnote"
                 style={{ color: "var(--text-secondary)" }}
               >
                 Ganti akun, atur hasil AI, atau simulasikan kondisi kerja.
@@ -187,7 +177,7 @@ export function SimulatorSheet({
               aria-label="Tutup simulator"
               className="apple-pressable inline-flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
               style={{
-                backgroundColor: "var(--bg-surface-secondary)",
+                backgroundColor: "var(--fill)",
                 color: "var(--text-secondary)",
               }}
             >
@@ -197,64 +187,43 @@ export function SimulatorSheet({
 
           {user ? (
             <div
-              className="mt-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
-              style={{
-                backgroundColor: "var(--bg-surface-secondary)",
-                border: "1px solid var(--border-subtle)",
-              }}
+              className="mt-4 flex items-center justify-between gap-3 rounded-xl px-4 py-3"
+              style={{ backgroundColor: "var(--fill)" }}
             >
               <div className="min-w-0">
                 <p
-                  className="truncate text-sm font-semibold"
+                  className="truncate type-subhead font-semibold"
                   style={{ color: "var(--text-primary)" }}
                 >
                   {user.name}
                 </p>
-                <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
+                <p className="type-footnote apple-tabular" style={{ color: "var(--text-secondary)" }}>
                   {user.myhsseId} · {user.workerType}
                 </p>
               </div>
-              <StatusPill status={user.accessStatus} size="sm" />
+              <StatusLabel status={user.accessStatus} />
             </div>
           ) : null}
 
           <section className="mt-5">
-            <div className="mb-2 flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5" style={{ color: "var(--tint-primary)" }} />
-              <h3
-                className="text-xs font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                Ganti Akun Demo
-              </h3>
-            </div>
-            <div className="grid gap-2">
+            <SectionHeader as="h3">Ganti Akun Demo</SectionHeader>
+            <GlassCard inset style={{ backgroundColor: "var(--fill)" }}>
               {DEMO_ACCOUNTS.map((account) => {
-                const isActive = user?.myhsseId === account.myhsseId;
+                const isActiveAccount = user?.myhsseId === account.myhsseId;
                 return (
                   <button
                     key={account.myhsseId}
                     type="button"
                     disabled={demoSwitch.isPending || zoneExit.isPending}
                     onClick={() => handleSelectAccount(account.myhsseId)}
-                    className="apple-pressable flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: isActive
-                        ? "var(--tint-primary-soft)"
-                        : "var(--bg-surface-secondary)",
-                      border: isActive
-                        ? "1px solid var(--tint-primary)"
-                        : "1px solid var(--border-subtle)",
-                    }}
+                    className="apple-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer disabled:opacity-60"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
                         style={{
-                          backgroundColor: isActive
-                            ? "var(--tint-primary)"
-                            : "var(--bg-surface)",
-                          color: isActive ? "var(--text-on-tint)" : "var(--text-secondary)",
+                          backgroundColor: isActiveAccount ? "var(--tint-primary)" : "var(--bg-surface)",
+                          color: isActiveAccount ? "var(--text-on-tint)" : "var(--text-secondary)",
                         }}
                       >
                         {account.myhsseId === "HSSE-01" ? (
@@ -264,54 +233,34 @@ export function SimulatorSheet({
                         )}
                       </span>
                       <div className="min-w-0">
-                        <p
-                          className="truncate text-sm font-semibold"
-                          style={{ color: "var(--text-primary)" }}
-                        >
+                        <p className="truncate type-subhead font-semibold" style={{ color: "var(--text-primary)" }}>
                           {account.label}
                         </p>
-                        <p
-                          className="truncate text-xs"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
+                        <p className="truncate type-footnote" style={{ color: "var(--text-secondary)" }}>
                           {account.subtitle} · {account.myhsseId}
                         </p>
                       </div>
                     </div>
-                    {isActive ? (
-                      <Check
-                        className="h-4 w-4 shrink-0"
-                        style={{ color: "var(--tint-primary)" }}
-                      />
+                    {isActiveAccount ? (
+                      <Check className="h-4 w-4 shrink-0" style={{ color: "var(--tint-primary)" }} />
                     ) : (
-                      <span
-                        className="text-xs font-medium shrink-0"
-                        style={{ color: "var(--text-tertiary)" }}
-                      >
+                      <span className="type-footnote shrink-0" style={{ color: "var(--text-secondary)" }}>
                         {account.roleLabel}
                       </span>
                     )}
                   </button>
                 );
               })}
-            </div>
+            </GlassCard>
             {demoSwitch.isError ? (
-              <p className="mt-2 text-xs font-medium" style={{ color: "var(--k3-danger)" }}>
+              <p className="mt-2 type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
                 Gagal beralih akun: {demoSwitch.error.message}
               </p>
             ) : null}
           </section>
 
           <section className="mt-5">
-            <div className="mb-2 flex items-center gap-1.5">
-              <Cpu className="h-3.5 w-3.5" style={{ color: "var(--tint-primary)" }} />
-              <h3
-                className="text-xs font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                Preset Outcome AI (F1 / F2a)
-              </h3>
-            </div>
+            <SectionHeader as="h3">Preset Outcome AI (F1 / F2a)</SectionHeader>
             <div className="grid grid-cols-3 gap-2">
               {AI_PRESET_OPTIONS.map((option) => {
                 const selected = preset === option.id;
@@ -320,42 +269,35 @@ export function SimulatorSheet({
                     key={option.id}
                     type="button"
                     onClick={() => setPreset(option.id)}
-                    className="apple-pressable flex flex-col items-start rounded-2xl p-3 text-left cursor-pointer"
+                    className="apple-pressable flex flex-col items-start rounded-xl p-3 text-left cursor-pointer"
                     style={{
-                      backgroundColor: selected
-                        ? option.softVar
-                        : "var(--bg-surface-secondary)",
-                      border: selected
-                        ? `1.5px solid ${option.toneVar}`
-                        : "1px solid var(--border-subtle)",
+                      backgroundColor: selected ? "var(--segmented-thumb)" : "var(--fill)",
+                      boxShadow: selected ? "var(--segmented-thumb-shadow)" : "none",
                     }}
                   >
                     <span
-                      className="text-xs font-bold"
+                      className="type-footnote font-bold"
                       style={{ color: selected ? option.toneVar : "var(--text-primary)" }}
                     >
                       {option.label}
                     </span>
-                    <span
-                      className="mt-0.5 text-[0.6875rem] leading-snug"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
+                    <span className="mt-0.5 type-caption" style={{ color: "var(--text-secondary)" }}>
                       {option.badge}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
+            <p className="mt-2 px-1 type-footnote" style={{ color: "var(--text-secondary)" }}>
               {AI_PRESET_OPTIONS.find((item) => item.id === preset)?.description}
             </p>
           </section>
 
-          <section className="mt-5 space-y-2">
-            <label className="block text-sm font-semibold">
+          <section className="mt-5 space-y-2.5">
+            <label className="block type-subhead font-semibold">
               Zona GPS
               <select
-                className="mt-1 min-h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-secondary)] px-3 text-sm focus-visible:outline-[var(--tint-primary)]"
+                className="mt-1.5 h-11 w-full rounded-[10px] bg-[var(--fill)] px-3 type-subhead outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]"
                 value={zoneId}
                 onChange={(event) => setZoneId(event.target.value)}
                 disabled={!zones?.length || zoneExit.isPending}
@@ -366,7 +308,7 @@ export function SimulatorSheet({
                 {zones?.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
               </select>
             </label>
-            <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[var(--bg-surface-secondary)] px-3 text-sm font-medium">
+            <label className="flex min-h-11 items-center justify-between gap-3 rounded-[10px] bg-[var(--fill)] px-3.5 type-subhead font-medium">
               Sedang berjalan/berkendara
               <input
                 type="checkbox"
@@ -377,7 +319,7 @@ export function SimulatorSheet({
                 onChange={(event) => setIsMoving(event.target.checked)}
               />
             </label>
-            <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[var(--bg-surface-secondary)] px-3 text-sm font-medium">
+            <label className="flex min-h-11 items-center justify-between gap-3 rounded-[10px] bg-[var(--fill)] px-3.5 type-subhead font-medium">
               Headset tersambung
               <input
                 type="checkbox"
@@ -398,14 +340,14 @@ export function SimulatorSheet({
               Keluar Gate (Akhiri Shift)
             </AppleButton>
             {zoneExit.data && (
-              <p role="status" className="text-sm text-[var(--k3-safe)]">
+              <p role="status" className="type-subhead text-[var(--k3-safe)]">
                 {zoneExit.data.alreadyExited
                   ? "Shift sudah berakhir."
                   : `Shift berakhir. Misi Fokus: +${zoneExit.data.pointsAwarded} poin.`}
               </p>
             )}
             {zoneExit.isError && (
-              <p role="alert" className="text-sm text-[var(--k3-danger)]">
+              <p role="alert" className="type-subhead text-[var(--k3-danger)]">
                 Gagal mengakhiri shift. Coba lagi.
               </p>
             )}

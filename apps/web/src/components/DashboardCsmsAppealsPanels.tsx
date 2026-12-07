@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { ImageOff } from "lucide-react";
 import { isAppealSlaExpired, type AppealDecision, type SanctionLevel } from "@sapa/shared";
 import {
   ApiError,
@@ -14,7 +15,7 @@ import {
   type DashboardOverviewResponse,
 } from "../lib/api";
 import { formatK3Time, reportCategoryLabel } from "../pages/InfoK3Page";
-import { AppleButton, GlassCard, TierBadge } from "../ui/primitives";
+import { AppleButton, GlassCard, PhotoLightbox, TierLabel } from "../ui/primitives";
 
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const companyTypes = { PBM: "PBM", vendor: "Vendor", koperasi_tkbm: "Koperasi TKBM", angkutan: "Angkutan" };
@@ -43,15 +44,15 @@ export function DashboardCsmsLeaderboard({ coachingThreshold }: { coachingThresh
   return (
     <section aria-labelledby="dashboard-csms-title">
       <GlassCard padding="lg" className="space-y-3">
-        <h2 id="dashboard-csms-title" className="apple-display text-xl font-bold">Leaderboard perusahaan CSMS</h2>
+        <h2 id="dashboard-csms-title" className="type-title-3">Leaderboard perusahaan CSMS</h2>
         {coachingThreshold !== undefined && (
-          <p className="text-sm text-[var(--text-secondary)]">Induksi di bawah {number.format(coachingThreshold)}% ditandai untuk pembinaan CSMS.</p>
+          <p className="type-subhead text-[var(--text-secondary)]">Induksi di bawah {number.format(coachingThreshold)}% ditandai untuk pembinaan CSMS.</p>
         )}
-        {leaderboard.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Peringkat perusahaan gagal diperbarui.</p>}
+        {leaderboard.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">Peringkat perusahaan gagal diperbarui.</p>}
         {companies && companies.length > 0 ? (
           <div tabIndex={0} role="region" aria-label="Peringkat perusahaan CSMS" className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">
-            <table className="w-full border-collapse text-left text-sm [&_td]:px-2 [&_td]:py-2.5 [&_th]:px-2 [&_th]:py-2">
-              <thead className="text-xs text-[var(--text-secondary)]">
+            <table className="w-full border-collapse text-left type-subhead [&_td]:px-2 [&_td]:py-2.5 [&_th]:px-2 [&_th]:py-2">
+              <thead className="type-footnote text-[var(--text-secondary)]">
                 <tr>
                   <th scope="col">#</th><th scope="col">Perusahaan</th><th scope="col">Jenis</th><th scope="col">Pekerja</th>
                   <th scope="col">Induksi</th><th scope="col">Laporan valid</th><th scope="col">Rata-rata poin 90 hari</th><th scope="col">Tier</th>
@@ -59,28 +60,28 @@ export function DashboardCsmsLeaderboard({ coachingThreshold }: { coachingThresh
               </thead>
               <tbody className="apple-tabular">
                 {companies.map((company, index) => (
-                  <tr key={company.companyId} className="border-t border-[var(--border-subtle)]">
+                  <tr key={company.companyId} className="border-t-[0.5px] border-[var(--separator)]">
                     <td>{index + 1}</td>
                     <th scope="row" className="font-semibold">{company.name}</th>
                     <td>{companyTypes[company.type]}</td>
                     <td>{number.format(company.workerCount)}</td>
                     <td>
                       {company.needsCsmsCoaching ? (
-                        <span className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[var(--k3-danger-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-danger)]">
+                        <span className="type-footnote font-semibold text-[var(--k3-danger)]">
                           {number.format(company.inductionPct)}% · Pembinaan CSMS
                         </span>
                       ) : `${number.format(company.inductionPct)}%`}
                     </td>
                     <td>{number.format(company.validReportsCount)}</td>
                     <td>{number.format(company.avgPoints90d)}</td>
-                    <td><TierBadge tier={company.tier} /></td>
+                    <td><TierLabel tier={company.tier} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
-          <p className="text-sm text-[var(--text-secondary)]">{leaderboard.isPending ? "Memuat peringkat…" : "Belum ada peringkat perusahaan."}</p>
+          <p className="type-subhead text-[var(--text-secondary)]">{leaderboard.isPending ? "Memuat peringkat…" : "Belum ada peringkat perusahaan."}</p>
         )}
       </GlassCard>
     </section>
@@ -89,16 +90,57 @@ export function DashboardCsmsLeaderboard({ coachingThreshold }: { coachingThresh
 
 function AppealPhoto({ appealId, reviewerId }: { appealId: string; reviewerId: string }) {
   const photo = useDashboardAppealPhoto(reviewerId, appealId);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  if (photo.isPending) return <p role="status" className="text-sm">Memuat foto bukti…</p>;
-  if (photo.isError) return (
-    <div className="space-y-2">
-      <p role="alert" className="text-sm text-[var(--k3-danger)]">Foto bukti gagal dimuat.</p>
-      <AppleButton variant="secondary" size="sm" loading={photo.isFetching} onClick={() => void photo.refetch()}>Coba lagi</AppleButton>
-    </div>
+  if (photo.isPending) {
+    return (
+      <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-[var(--fill)]">
+        <p role="status" className="type-footnote text-[var(--text-secondary)]">Memuat foto bukti…</p>
+      </div>
+    );
+  }
+  if (photo.isError) {
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="type-subhead text-[var(--k3-danger)]">Foto bukti gagal dimuat.</p>
+        <AppleButton variant="secondary" size="sm" loading={photo.isFetching} onClick={() => void photo.refetch()}>Coba lagi</AppleButton>
+      </div>
+    );
+  }
+  if (!photo.data?.evidencePhotoRef) {
+    return (
+      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-xl bg-[var(--fill)]">
+        <ImageOff aria-hidden="true" className="h-6 w-6 text-[var(--text-tertiary)]" />
+        <span className="type-footnote text-[var(--text-secondary)]">Foto tidak tersedia</span>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setLightboxOpen(true)}
+        className="block w-full aspect-[4/3] overflow-hidden rounded-xl bg-black cursor-zoom-in"
+        aria-label="Perbesar foto bukti banding"
+      >
+        <img
+          src={photo.data.evidencePhotoRef}
+          alt="Foto bukti banding"
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-contain"
+        />
+      </button>
+      <PhotoLightbox
+        open={lightboxOpen}
+        onOpenChange={setLightboxOpen}
+        src={photo.data.evidencePhotoRef}
+        alt="Foto bukti banding"
+        caption={`Bukti banding ${appealId}`}
+      />
+    </>
   );
-
-  return <img src={photo.data.evidencePhotoRef} alt="Foto bukti banding" className="mx-auto max-h-[65dvh] max-w-full rounded-xl object-contain" />;
 }
 
 function AppealPhotoDialog({ appealId, reviewerId }: { appealId: string; reviewerId: string }) {
@@ -108,10 +150,14 @@ function AppealPhotoDialog({ appealId, reviewerId }: { appealId: string; reviewe
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild><AppleButton variant="secondary" size="sm">Lihat foto bukti</AppleButton></Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm" />
-        <Dialog.Content className="apple-glass fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-auto rounded-2xl p-4 sm:p-5" aria-describedby={undefined}>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Content
+          className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-auto rounded-2xl p-4 sm:p-5"
+          style={{ backgroundColor: "var(--bg-elevated)" }}
+          aria-describedby={undefined}
+        >
           <div className="flex items-center justify-between gap-3">
-            <Dialog.Title className="apple-display text-lg font-bold">Foto bukti banding</Dialog.Title>
+            <Dialog.Title className="type-title-3">Foto bukti banding</Dialog.Title>
             <Dialog.Close asChild><AppleButton variant="secondary" size="sm">Tutup</AppleButton></Dialog.Close>
           </div>
           {open && <AppealPhoto appealId={appealId} reviewerId={reviewerId} />}
@@ -145,11 +191,11 @@ function AppealQueue({ reviewerId, isHsse }: { reviewerId: string; isHsse: boole
 
   return (
     <>
-      {queue.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Antrean banding gagal diperbarui.</p>}
-      {decide.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">{appealDecisionError(decide.error)}</p>}
-      {decide.isSuccess && <p role="status" className="text-sm text-[var(--k3-safe)]">{decisionFeedback[decide.data.decision]}</p>}
+      {queue.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">Antrean banding gagal diperbarui.</p>}
+      {decide.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">{appealDecisionError(decide.error)}</p>}
+      {decide.isSuccess && <p role="status" className="type-subhead text-[var(--k3-safe)]">{decisionFeedback[decide.data.decision]}</p>}
       {!hasAppeals && !queue.isError && (
-        <p className="text-sm text-[var(--text-secondary)]">{queue.isPending ? "Memuat antrean banding…" : "Tidak ada banding terbuka."}</p>
+        <p className="type-subhead text-[var(--text-secondary)]">{queue.isPending ? "Memuat antrean banding…" : "Tidak ada banding terbuka."}</p>
       )}
       <ul className="space-y-3">
         {appeals.map((appeal) => {
@@ -162,19 +208,19 @@ function AppealQueue({ reviewerId, isHsse }: { reviewerId: string; isHsse: boole
           if (!isHsse && isEscalated) actions.push("accepted", "rejected");
 
           return (
-            <li key={appeal.id} className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-sm [overflow-wrap:anywhere]">
+            <li key={appeal.id} className="space-y-3 rounded-xl bg-[var(--fill)] p-3.5 type-subhead [overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold">{sanctionLabels[appeal.sanction.level]}{appeal.sanction.blockDays !== null ? ` · ${appeal.sanction.blockDays} hari` : ""}</h3>
-                  <p className="text-xs text-[var(--text-secondary)]">Banding {appeal.id} · Pekerja {appeal.userId} · Laporan {appeal.sanction.reportId}</p>
+                  <h3 className="type-headline">{sanctionLabels[appeal.sanction.level]}{appeal.sanction.blockDays !== null ? ` · ${appeal.sanction.blockDays} hari` : ""}</h3>
+                  <p className="type-footnote text-[var(--text-secondary)]">Banding {appeal.id} · Pekerja {appeal.userId} · Laporan {appeal.sanction.reportId}</p>
                 </div>
-                <span className={overdue ? "rounded-lg bg-[var(--k3-danger-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-danger)]" : "rounded-lg bg-[var(--k3-warn-soft)] px-2 py-1 text-xs font-semibold text-[var(--k3-warn)]"}>
+                <span className={`type-footnote font-semibold ${overdue ? "text-[var(--k3-danger)]" : "text-[var(--k3-warn)]"}`}>
                   {overdue ? "Tenggat terlewati" : <span role="timer" className="apple-tabular">Sisa {timeLeft}</span>}
                 </span>
               </div>
-              <p className="whitespace-pre-wrap"><strong>Alasan banding</strong> {appeal.reason}</p>
-              {appeal.witnessNote && <p className="whitespace-pre-wrap"><strong>Catatan saksi</strong> {appeal.witnessNote}</p>}
-              <p className="text-xs text-[var(--text-secondary)]">
+              <p className="whitespace-pre-wrap"><strong>Alasan banding:</strong> {appeal.reason}</p>
+              {appeal.witnessNote && <p className="whitespace-pre-wrap"><strong>Catatan saksi:</strong> {appeal.witnessNote}</p>}
+              <p className="type-footnote text-[var(--text-secondary)]">
                 {isEscalated ? "Menunggu Safety Committee" : "Menunggu HSSE"} · Tenggat <time dateTime={appeal.deadlineAt}>{formatK3Time(appeal.deadlineAt)}</time>
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -204,9 +250,9 @@ export function DashboardAppealsPanel({ reviewerId, isHsse }: { reviewerId?: str
   return (
     <section aria-labelledby="dashboard-appeals-title">
       <GlassCard padding="lg" className="space-y-3">
-        <h2 id="dashboard-appeals-title" className="apple-display text-xl font-bold">Antrean banding 3×24 jam</h2>
+        <h2 id="dashboard-appeals-title" className="type-title-3">Antrean banding 3×24 jam</h2>
         {reviewerId ? <AppealQueue key={reviewerId} reviewerId={reviewerId} isHsse={isHsse} /> : (
-          <p className="text-sm text-[var(--text-secondary)]">Antrean ditinjau oleh HSSE dan Safety Committee.</p>
+          <p className="type-subhead text-[var(--text-secondary)]">Antrean ditinjau oleh HSSE dan Safety Committee.</p>
         )}
       </GlassCard>
     </section>
@@ -221,16 +267,16 @@ function ModuleQuizPreview({ quizJson }: { quizJson: string }) {
   try {
     questions = JSON.parse(quizJson);
   } catch {
-    return <p className="text-sm text-[var(--text-secondary)]">Pratinjau kuis tidak tersedia.</p>;
+    return <p className="type-subhead text-[var(--text-secondary)]">Pratinjau kuis tidak tersedia.</p>;
   }
 
   const prompts = Array.isArray(questions) ? questions.flatMap((item) =>
     typeof item?.question === "string" ? [item.question as string] : [],
   ) : [];
-  if (prompts.length === 0) return <p className="text-sm text-[var(--text-secondary)]">Belum ada pertanyaan kuis.</p>;
+  if (prompts.length === 0) return <p className="type-subhead text-[var(--text-secondary)]">Belum ada pertanyaan kuis.</p>;
 
   return (
-    <details className="text-sm">
+    <details className="type-subhead">
       <summary className="cursor-pointer rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">Pratinjau kuis ({prompts.length} soal)</summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
         {prompts.map((prompt, index) => <li key={index}>{prompt}</li>)}
@@ -260,29 +306,29 @@ export function DashboardInductionEditor({ drafts, isHsse }: {
   return (
     <section aria-labelledby="dashboard-induction-title">
       <GlassCard padding="lg" className="space-y-3">
-        <h2 id="dashboard-induction-title" className="apple-display scroll-mt-28 text-xl font-bold">Editor induksi besok</h2>
+        <h2 id="dashboard-induction-title" className="type-title-3 scroll-mt-28">Editor induksi besok</h2>
         {suggestion ? (
-          <p className="text-sm">
-            <strong>Usulan kluster</strong> {suggestion.zoneName} · {suggestion.reportCount} laporan tervalidasi dalam 7 hari · {reportCategoryLabel(suggestion.category)}
+          <p className="type-subhead">
+            <strong>Usulan kluster:</strong> {suggestion.zoneName} · {suggestion.reportCount} laporan tervalidasi dalam 7 hari · {reportCategoryLabel(suggestion.category)}
           </p>
-        ) : drafts && <p className="text-sm text-[var(--text-secondary)]">Belum ada kluster laporan tervalidasi dalam 7 hari.</p>}
-        {approve.isSuccess && <p role="status" className="text-sm text-[var(--k3-safe)]">Modul disetujui.</p>}
-        {approve.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Modul gagal disetujui. Coba lagi.</p>}
+        ) : drafts && <p className="type-subhead text-[var(--text-secondary)]">Belum ada kluster laporan tervalidasi dalam 7 hari.</p>}
+        {approve.isSuccess && <p role="status" className="type-subhead text-[var(--k3-safe)]">Modul disetujui.</p>}
+        {approve.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">Modul gagal disetujui. Coba lagi.</p>}
         {modules && modules.length > 0 ? (
           <ul className="space-y-3">
             {modules.map((module) => (
-              <li key={module.id} className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 [overflow-wrap:anywhere]">
+              <li key={module.id} className="space-y-2 rounded-xl bg-[var(--fill)] p-3.5 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 className="text-sm font-semibold">{module.title}</h3>
-                  <span className={module.status === "draft" ? "text-xs font-semibold text-[var(--k3-warn)]" : "text-xs font-semibold text-[var(--k3-safe)]"}>
+                  <h3 className="type-headline">{module.title}</h3>
+                  <span className={module.status === "draft" ? "type-footnote font-semibold text-[var(--k3-warn)]" : "type-footnote font-semibold text-[var(--k3-safe)]"}>
                     {module.status === "draft" ? "Draf" : "Disetujui"}
                   </span>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)]">
+                <p className="type-footnote text-[var(--text-secondary)]">
                   {module.scheduledForDate ? <time dateTime={module.scheduledForDate}>{jakartaDate.format(new Date(module.scheduledForDate))}</time> : "Belum dijadwalkan"}
                   {module.sourceClusterNote && ` · ${module.sourceClusterNote}`}
                 </p>
-                <a href={module.videoUrl} target="_blank" rel="noreferrer" className="inline-block text-sm font-semibold text-[var(--tint-primary)] underline underline-offset-2">
+                <a href={module.videoUrl} target="_blank" rel="noreferrer" className="inline-block type-subhead font-semibold text-[var(--tint-primary)]">
                   Buka video ({module.durationSec} detik)
                 </a>
                 <ModuleQuizPreview quizJson={module.quizJson} />
@@ -291,7 +337,7 @@ export function DashboardInductionEditor({ drafts, isHsse }: {
                     Setujui modul
                   </AppleButton>
                 ) : (
-                  <a href={inductionHandoffLink(module)} className="apple-pressable inline-flex min-h-9 items-center rounded-xl bg-[var(--bg-surface-secondary)] px-3 py-1.5 text-sm font-semibold text-[var(--tint-primary)] focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">
+                  <a href={inductionHandoffLink(module)} className="apple-pressable inline-flex min-h-9 items-center rounded-xl bg-[var(--bg-surface)] px-3 py-1.5 type-subhead font-semibold text-[var(--tint-primary)] focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]">
                     Kirim ke HSSE untuk disetujui
                   </a>
                 ))}
@@ -299,7 +345,7 @@ export function DashboardInductionEditor({ drafts, isHsse }: {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-[var(--text-secondary)]">{drafts ? "Belum ada modul untuk ditinjau." : "Data modul belum tersedia."}</p>
+          <p className="type-subhead text-[var(--text-secondary)]">{drafts ? "Belum ada modul untuk ditinjau." : "Data modul belum tersedia."}</p>
         )}
       </GlassCard>
     </section>

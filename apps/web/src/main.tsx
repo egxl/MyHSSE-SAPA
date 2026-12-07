@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { BrowserRouter } from "react-router-dom";
+import "@fontsource-variable/instrument-sans";
 import "./ui/tokens.css";
 import { applySavedTheme } from "./ui/primitives";
 import { App } from "./App";
