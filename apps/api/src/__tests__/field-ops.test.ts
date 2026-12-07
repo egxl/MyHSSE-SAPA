@@ -1,10 +1,30 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
-import initSql from "../../drizzle/0000_init.sql?raw";
 import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
 import app, { type Env } from "../index";
+
+const migrationSqlFiles = Object.entries(
+  import.meta.glob<string>("../../drizzle/*.sql", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([, sqlText]) => sqlText);
+
+async function applyTestMigrations(db: D1Database): Promise<void> {
+  for (const migrationSql of migrationSqlFiles) {
+    for (const statement of migrationSql.split("--> statement-breakpoint")) {
+      const trimmed = statement.trim();
+      if (trimmed) {
+        await db.prepare(trimmed).run();
+      }
+    }
+  }
+}
 
 const TEST_SECRET = "test-session-secret-32-chars-min";
 
@@ -28,12 +48,7 @@ describe("Slice 2 Task 2: F3 Operating Zone API (/api/zones)", () => {
       persist: false,
     });
 
-    for (const statement of initSql.split("--> statement-breakpoint")) {
-      const trimmed = statement.trim();
-      if (trimmed) {
-        await proxy.env.DB.prepare(trimmed).run();
-      }
-    }
+    await applyTestMigrations(proxy.env.DB);
 
     baseEnv = {
       ...proxy.env,
@@ -437,12 +452,7 @@ describe("Slice 2 Task 3: F4 Tegur & Lapor API (/api/reports)", () => {
       persist: false,
     });
 
-    for (const statement of initSql.split("--> statement-breakpoint")) {
-      const trimmed = statement.trim();
-      if (trimmed) {
-        await proxy.env.DB.prepare(trimmed).run();
-      }
-    }
+    await applyTestMigrations(proxy.env.DB);
 
     baseEnv = {
       ...proxy.env,
@@ -875,5 +885,408 @@ describe("Slice 2 Task 3: F4 Tegur & Lapor API (/api/reports)", () => {
       .from(schema.pointLedger)
       .where(eq(schema.pointLedger.sourceType, "report"));
     expect(ledgerRowsAfter).toHaveLength(2);
+  });
+});
+
+describe("Slice 2 Task 4: F5 Stop Work Authority API (/api/stop-work)", () => {
+  let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+  let baseEnv: Env;
+
+  beforeAll(async () => {
+    proxy = await getPlatformProxy<Env>({
+      persist: false,
+    });
+
+    await applyTestMigrations(proxy.env.DB);
+
+    baseEnv = {
+      ...proxy.env,
+      SESSION_SECRET: TEST_SECRET,
+      ENABLE_DEMO_SIM: "true",
+    };
+  }, 30000);
+
+  beforeEach(async () => {
+    const db = createD1(baseEnv.DB);
+    await seedDemoDatabase(db);
+  });
+
+  afterAll(async () => {
+    await proxy?.dispose();
+  });
+
+  async function loginAs(myhsseId: string): Promise<string> {
+    const res = await app.request(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ myhsseId, pin: DEMO_DEFAULT_PIN }),
+      },
+      baseEnv,
+    );
+    expect(res.status).toBe(200);
+    return extractSessionCookieHeader(res.headers.get("set-cookie"));
+  }
+
+  it("POST /api/stop-work validates zoneId & hazardType and is idempotent on clientId", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+
+    const badZoneRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "sw-bad-zone-01",
+          zoneId: "zone-tidak-ada",
+          hazardType: "blind_spot",
+        }),
+      },
+      baseEnv,
+    );
+    expect(badZoneRes.status).toBe(400);
+    expect(((await badZoneRes.json()) as { error: string }).error).toBe("INVALID_ZONE");
+
+    const badHazardRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "sw-bad-hazard-01",
+          zoneId: "zone-dermaga-a",
+          hazardType: "unknown_hazard",
+        }),
+      },
+      baseEnv,
+    );
+    expect(badHazardRes.status).toBe(400);
+    expect(((await badHazardRes.json()) as { error: string }).error).toBe("INVALID_INPUT");
+
+    const payload = {
+      clientId: "sw-client-dedup-01",
+      zoneId: "zone-dermaga-a",
+      hazardType: "unstable_load",
+      gpsDetected: false,
+    };
+
+    const createRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify(payload),
+      },
+      baseEnv,
+    );
+    expect(createRes.status).toBe(201);
+    const createBody = (await createRes.json()) as {
+      event: {
+        id: string;
+        clientId: string;
+        reporterId: string;
+        zoneId: string;
+        hazardType: string;
+        gpsDetected: boolean;
+        status: string;
+        createdAt: string | null;
+      };
+      deduplicated: boolean;
+    };
+    expect(createBody.deduplicated).toBe(false);
+    expect(createBody.event.clientId).toBe(payload.clientId);
+    expect(createBody.event.reporterId).toBe("user-budi");
+    expect(createBody.event.zoneId).toBe("zone-dermaga-a");
+    expect(createBody.event.hazardType).toBe("unstable_load");
+    expect(createBody.event.gpsDetected).toBe(false);
+    expect(createBody.event.status).toBe("active");
+    expect(createBody.event.createdAt).toBeTruthy();
+
+    const retryRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify(payload),
+      },
+      baseEnv,
+    );
+    expect(retryRes.status).toBe(200);
+    const retryBody = (await retryRes.json()) as {
+      event: { id: string; clientId: string };
+      deduplicated: boolean;
+    };
+    expect(retryBody.deduplicated).toBe(true);
+    expect(retryBody.event.id).toBe(createBody.event.id);
+
+    const db = createD1(baseEnv.DB);
+    const rows = await db
+      .select()
+      .from(schema.stopWorkEvents)
+      .where(eq(schema.stopWorkEvents.clientId, payload.clientId));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("enforces sequential clear -> validate (+25) with HSSE RBAC, 409 invalid transitions, and newest-first active queue", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const jokoCookie = await loginAs("MH-27-04812");
+    const hsseCookie = await loginAs("HSSE-01");
+
+    const sw1Res = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "sw-seq-01",
+          zoneId: "zone-dermaga-a",
+          hazardType: "blind_spot",
+        }),
+      },
+      baseEnv,
+    );
+    expect(sw1Res.status).toBe(201);
+    const sw1 = ((await sw1Res.json()) as { event: { id: string } }).event;
+
+    const sw2Res = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({
+          clientId: "sw-seq-02",
+          zoneId: "zone-lapangan-c",
+          hazardType: "severe_weather",
+        }),
+      },
+      baseEnv,
+    );
+    expect(sw2Res.status).toBe(201);
+    const sw2 = ((await sw2Res.json()) as { event: { id: string } }).event;
+
+    // GET /api/stop-work/active returns active events newest first with zoneName & reporterName
+    const activeRes1 = await app.request(
+      "/api/stop-work/active",
+      { headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(activeRes1.status).toBe(200);
+    const activeBody1 = (await activeRes1.json()) as {
+      events: Array<{
+        id: string;
+        status: string;
+        zoneName: string;
+        reporterName: string;
+      }>;
+    };
+    expect(activeBody1.events).toHaveLength(2);
+    expect(activeBody1.events[0]?.id).toBe(sw2.id);
+    expect(activeBody1.events[0]?.zoneName).toBe("Lapangan C");
+    expect(activeBody1.events[0]?.reporterName).toBe("Joko S.");
+    expect(activeBody1.events[1]?.id).toBe(sw1.id);
+    expect(activeBody1.events[1]?.zoneName).toBe("Dermaga A");
+    expect(activeBody1.events[1]?.reporterName).toBe("Budi Santoso");
+
+    // Non-HSSE cannot clear or validate
+    const workerClearRes = await app.request(
+      `/api/stop-work/${sw1.id}/clear`,
+      { method: "POST", headers: { Cookie: budiCookie } },
+      baseEnv,
+    );
+    expect(workerClearRes.status).toBe(403);
+
+    const workerValRes = await app.request(
+      `/api/stop-work/${sw1.id}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({ validated: true }),
+      },
+      baseEnv,
+    );
+    expect(workerValRes.status).toBe(403);
+
+    // Cannot validate before clearing (409 INVALID_STATE)
+    const prematureValRes = await app.request(
+      `/api/stop-work/${sw1.id}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: hsseCookie },
+        body: JSON.stringify({ validated: true }),
+      },
+      baseEnv,
+    );
+    expect(prematureValRes.status).toBe(409);
+    expect(((await prematureValRes.json()) as { error: string }).error).toBe("INVALID_STATE");
+
+    // Clear sw1: active -> cleared
+    const clearRes = await app.request(
+      `/api/stop-work/${sw1.id}/clear`,
+      { method: "POST", headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(clearRes.status).toBe(200);
+    const clearBody = (await clearRes.json()) as {
+      event: { status: string; clearedBy: string | null; clearedAt: string | null };
+    };
+    expect(clearBody.event.status).toBe("cleared");
+    expect(clearBody.event.clearedBy).toBe("user-hsse-01");
+    expect(clearBody.event.clearedAt).toBeTruthy();
+
+    // Double clear returns 409 INVALID_STATE
+    const doubleClearRes = await app.request(
+      `/api/stop-work/${sw1.id}/clear`,
+      { method: "POST", headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(doubleClearRes.status).toBe(409);
+    expect(((await doubleClearRes.json()) as { error: string }).error).toBe("INVALID_STATE");
+
+    // Cleared event still appears in /api/stop-work/active while awaiting validation
+    const activeRes2 = await app.request(
+      "/api/stop-work/active",
+      { headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(activeRes2.status).toBe(200);
+    const activeBody2 = (await activeRes2.json()) as {
+      events: Array<{ id: string; status: string }>;
+    };
+    expect(activeBody2.events.map((e) => e.id)).toEqual([sw2.id, sw1.id]);
+    expect(activeBody2.events.find((e) => e.id === sw1.id)?.status).toBe("cleared");
+
+    // Validate sw1 as true -> cleared -> validated +25 points in point_ledger
+    const validateRes = await app.request(
+      `/api/stop-work/${sw1.id}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: hsseCookie },
+        body: JSON.stringify({ validated: true }),
+      },
+      baseEnv,
+    );
+    expect(validateRes.status).toBe(200);
+    const validateBody = (await validateRes.json()) as {
+      event: { status: string; validatedBy: string | null; validatedAt: string | null };
+      pointsAwarded: number;
+    };
+    expect(validateBody.event.status).toBe("validated");
+    expect(validateBody.event.validatedBy).toBe("user-hsse-01");
+    expect(validateBody.event.validatedAt).toBeTruthy();
+    expect(validateBody.pointsAwarded).toBe(25);
+
+    const db = createD1(baseEnv.DB);
+    const ledger = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(
+        and(
+          eq(schema.pointLedger.userId, "user-budi"),
+          eq(schema.pointLedger.sourceType, "stop_work"),
+          eq(schema.pointLedger.sourceId, sw1.id),
+        ),
+      );
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]?.delta).toBe(25);
+
+    // Double validate returns 409 INVALID_STATE and does not duplicate points
+    const doubleValRes = await app.request(
+      `/api/stop-work/${sw1.id}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: hsseCookie },
+        body: JSON.stringify({ validated: true }),
+      },
+      baseEnv,
+    );
+    expect(doubleValRes.status).toBe(409);
+    expect(((await doubleValRes.json()) as { error: string }).error).toBe("INVALID_STATE");
+
+    const ledgerAfter = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(eq(schema.pointLedger.sourceType, "stop_work"));
+    expect(ledgerAfter).toHaveLength(1);
+
+    // Validated event is removed from /api/stop-work/active
+    const activeRes3 = await app.request(
+      "/api/stop-work/active",
+      { headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(activeRes3.status).toBe(200);
+    const activeBody3 = (await activeRes3.json()) as { events: Array<{ id: string }> };
+    expect(activeBody3.events.map((e) => e.id)).toEqual([sw2.id]);
+  });
+
+  it("protected validation (validated: false) transitions cleared -> unvalidated with 0 points and NEVER sanctions the reporter", async () => {
+    const jokoCookie = await loginAs("MH-27-04812");
+    const hsseCookie = await loginAs("HSSE-01");
+
+    const createRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({
+          clientId: "sw-unvalidated-01",
+          zoneId: "zone-blok-c2",
+          hazardType: "other_life_threat",
+        }),
+      },
+      baseEnv,
+    );
+    expect(createRes.status).toBe(201);
+    const { event } = (await createRes.json()) as { event: { id: string } };
+
+    const clearRes = await app.request(
+      `/api/stop-work/${event.id}/clear`,
+      { method: "POST", headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(clearRes.status).toBe(200);
+
+    const valRes = await app.request(
+      `/api/stop-work/${event.id}/validate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: hsseCookie },
+        body: JSON.stringify({ validated: false }),
+      },
+      baseEnv,
+    );
+    expect(valRes.status).toBe(200);
+    const valBody = (await valRes.json()) as {
+      event: { status: string; validatedBy: string | null; validatedAt: string | null };
+      pointsAwarded: number;
+    };
+    expect(valBody.event.status).toBe("unvalidated");
+    expect(valBody.event.validatedBy).toBe("user-hsse-01");
+    expect(valBody.event.validatedAt).toBeTruthy();
+    expect(valBody.pointsAwarded).toBe(0);
+
+    const db = createD1(baseEnv.DB);
+    const ledger = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(eq(schema.pointLedger.userId, "user-joko"));
+    expect(ledger).toHaveLength(0);
+
+    const sanctions = await db
+      .select()
+      .from(schema.sanctions)
+      .where(eq(schema.sanctions.userId, "user-joko"));
+    expect(sanctions).toHaveLength(0);
+
+    // Unvalidated event is excluded from /api/stop-work/active
+    const activeRes = await app.request(
+      "/api/stop-work/active",
+      { headers: { Cookie: hsseCookie } },
+      baseEnv,
+    );
+    expect(activeRes.status).toBe(200);
+    const activeBody = (await activeRes.json()) as { events: Array<{ id: string }> };
+    expect(activeBody.events).toHaveLength(0);
   });
 });

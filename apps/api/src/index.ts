@@ -4,6 +4,7 @@ import { authRoutes } from "./routes/auth";
 import { inductionRoutes } from "./routes/induction";
 import { reportRoutes } from "./routes/reports";
 import { simRoutes } from "./routes/sim";
+import { stopWorkRoutes } from "./routes/stop-work";
 import { zoneRoutes } from "./routes/zones";
 
 export type Env = {
@@ -33,6 +34,7 @@ app.route("/api/auth", authRoutes);
 app.route("/api/induction", inductionRoutes);
 app.route("/api/reports", reportRoutes);
 app.route("/api/sim", simRoutes);
+app.route("/api/stop-work", stopWorkRoutes);
 app.route("/api/zones", zoneRoutes);
 
 app.all("*", (c) => {
