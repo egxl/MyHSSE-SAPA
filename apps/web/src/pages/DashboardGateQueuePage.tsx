@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  ImageOff,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -21,7 +22,7 @@ import { DashboardKpiStrip, DashboardWeatherPanel } from "../components/Dashboar
 import { DashboardReportQueuePanel } from "../components/DashboardReportQueuePanel";
 import { DashboardStopWorkBanner } from "../components/DashboardStopWorkBanner";
 import { ApiError, DASHBOARD_OVERVIEW_QUERY_KEY, DASHBOARD_POLL_MS, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser, useDashboardCalibration, useDashboardOverview } from "../lib/api";
-import { AppleButton, GlassCard } from "../ui/primitives";
+import { AppleButton, GlassCard, PhotoLightbox } from "../ui/primitives";
 
 const SLA_TARGET_SEC = 5 * 60;
 const GATE_QUEUE_QUERY_KEY = ["induction", "gate-queue"] as const;
@@ -89,26 +90,22 @@ function formatElapsedSla(createdAt: string, nowMs: number): {
 
 function getScoreTone(score: number): {
   fgVar: string;
-  bgVar: string;
   label: string;
 } {
   if (score >= DEFAULT_CALIBRATION.ppeThresholds.pass) {
     return {
       fgVar: "var(--k3-safe)",
-      bgVar: "var(--k3-safe-soft)",
       label: "Lolos",
     };
   }
   if (score >= DEFAULT_CALIBRATION.ppeThresholds.review) {
     return {
       fgVar: "var(--k3-warn)",
-      bgVar: "var(--k3-warn-soft)",
       label: "Ragu",
     };
   }
   return {
     fgVar: "var(--k3-danger)",
-    bgVar: "var(--k3-danger-soft)",
     label: "Rendah",
   };
 }
@@ -129,19 +126,13 @@ function ScoreBadge({ label, score }: { label: string; score: number }) {
   const tone = getScoreTone(score);
   return (
     <div
-      className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5"
-      style={{
-        backgroundColor: tone.bgVar,
-        border: "1px solid var(--border-subtle)",
-      }}
+      className="flex items-center justify-between gap-2 rounded-[10px] px-3 py-2"
+      style={{ backgroundColor: "var(--fill)" }}
     >
-      <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+      <span className="type-footnote font-medium" style={{ color: "var(--text-secondary)" }}>
         {label}
       </span>
-      <span
-        className="apple-tabular text-xs font-bold"
-        style={{ color: tone.fgVar }}
-      >
+      <span className="type-footnote font-semibold apple-tabular" style={{ color: tone.fgVar }}>
         {Math.round(score * 100)}%
       </span>
     </div>
@@ -157,6 +148,7 @@ export function DashboardGateQueuePage() {
   const { user, isLoading: userLoading } = useCurrentUser();
 
   const [selectedItem, setSelectedItem] = useState<GateQueueItem | null>(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; alt: string; caption: string } | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBanner | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -251,7 +243,7 @@ export function DashboardGateQueuePage() {
   if (userLoading) {
     return (
       <GlassCard padding="lg">
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Memuat sesi dashboard operasional...
         </p>
       </GlassCard>
@@ -263,9 +255,9 @@ export function DashboardGateQueuePage() {
       <GlassCard padding="lg" className="space-y-3">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5" style={{ color: "var(--k3-warn)" }} />
-          <h2 className="apple-display text-lg font-bold">Masuk Diperlukan</h2>
+          <h2 className="type-title-3">Masuk Diperlukan</h2>
         </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Silakan masuk sebagai Petugas Gate, Tim HSSE, atau Safety Committee untuk membuka Dashboard K3.
           {IS_DEMO_SIM_ENABLED
             ? " Anda juga dapat memilih peran Gate atau HSSE pada header di atas."
@@ -283,11 +275,11 @@ export function DashboardGateQueuePage() {
       <GlassCard padding="lg" className="space-y-3">
         <div className="flex items-center gap-2">
           <ShieldAlert className="h-5 w-5" style={{ color: "var(--k3-danger)" }} />
-          <h2 className="apple-display text-lg font-bold">
+          <h2 className="type-title-3">
             Akses khusus Dashboard K3
           </h2>
         </div>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Akun aktif saat ini adalah <strong>{user.name}</strong> ({user.role}). Dashboard K3
           hanya dapat diakses oleh Petugas Gate, Tim HSSE, dan Safety Committee.
           {IS_DEMO_SIM_ENABLED
@@ -331,55 +323,26 @@ export function DashboardGateQueuePage() {
       <GlassCard padding="lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--tint-primary-soft)",
-                  color: "var(--tint-primary)",
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full animate-pulse"
-                  style={{ backgroundColor: "var(--tint-primary)" }}
-                />
-                <span>Pembaruan otomatis 2,5 dtk</span>
+            <p className="inline-flex items-center gap-1.5 type-footnote" style={{ color: "var(--text-secondary)" }}>
+              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Diperbarui tiap 2,5 dtk · </span>
+              <span style={{ color: items.length > 0 ? "var(--k3-warn)" : "var(--text-secondary)" }}>
+                Target SLA &le; 5 menit
               </span>
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                style={{
-                  backgroundColor:
-                    items.length > 0 ? "var(--k3-warn-soft)" : "var(--k3-safe-soft)",
-                  color: items.length > 0 ? "var(--k3-warn)" : "var(--k3-safe)",
-                }}
-              >
-                <Clock className="h-3 w-3" />
-                <span>Target SLA &le; 5 menit</span>
-              </span>
-            </div>
-            <h2 className="apple-display text-2xl font-bold">Cek APD perlu ditinjau</h2>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            </p>
+            <h2 className="type-title-1">Cek APD perlu ditinjau</h2>
+            <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
               Antrean hasil AI kamera berkeyakinan sedang (<code>ragu</code>) yang menunggu
               verifikasi Petugas Gate sebelum pekerja melanjutkan ke F2b.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div
-              className="rounded-2xl px-4 py-2 text-right"
-              style={{
-                backgroundColor: "var(--bg-surface-secondary)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            >
-              <p
-                className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                Menunggu Tinjauan
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
+                Menunggu tinjauan
               </p>
-              <p className="apple-display apple-tabular text-2xl font-bold">
+              <p className="type-large-title apple-tabular">
                 {items.length}
               </p>
             </div>
@@ -400,21 +363,20 @@ export function DashboardGateQueuePage() {
       {feedbackBanner ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium"
+          className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 type-subhead font-medium"
           style={{
             backgroundColor:
-              feedbackBanner.tone === "safe"
-                ? "var(--k3-safe-soft)"
-                : feedbackBanner.tone === "warn"
-                  ? "var(--k3-warn-soft)"
-                  : "var(--k3-danger-soft)",
+              feedbackBanner.tone === "warn"
+                ? "var(--k3-warn-soft)"
+                : feedbackBanner.tone === "danger"
+                  ? "var(--k3-danger-soft)"
+                  : "var(--bg-surface)",
             color:
               feedbackBanner.tone === "safe"
                 ? "var(--k3-safe)"
                 : feedbackBanner.tone === "warn"
                   ? "var(--k3-warn)"
                   : "var(--k3-danger)",
-            border: "1px solid var(--border-subtle)",
           }}
         >
           <div className="flex items-center gap-2">
@@ -471,17 +433,17 @@ export function DashboardGateQueuePage() {
           <div
             className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl"
             style={{
-              backgroundColor: "var(--k3-safe-soft)",
+              backgroundColor: "var(--fill)",
               color: "var(--k3-safe)",
             }}
           >
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <h3 className="apple-display text-lg font-bold">
+          <h3 className="type-title-3">
             Tidak ada antrean cek APD saat ini
           </h3>
           <p
-            className="mx-auto max-w-md text-sm"
+            className="mx-auto max-w-md type-subhead"
             style={{ color: "var(--text-secondary)" }}
           >
             Semua pemeriksaan APD telah tertangani. Pengajuan baru dengan status AI{" "}
@@ -498,42 +460,30 @@ export function DashboardGateQueuePage() {
                 : sla.tone === "warn"
                   ? "var(--k3-warn)"
                   : "var(--k3-safe)";
-            const slaBg =
-              sla.tone === "danger"
-                ? "var(--k3-danger-soft)"
-                : sla.tone === "warn"
-                  ? "var(--k3-warn-soft)"
-                  : "var(--k3-safe-soft)";
             const isDecidingThis = activePendingCheckId === item.id;
 
             return (
               <GlassCard key={item.id} padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="apple-display text-lg font-bold">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h3 className="type-headline">
                         {item.workerName}
                       </h3>
                       <span
-                        className="rounded-lg px-2 py-0.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: "var(--tint-primary-soft)",
-                          color: "var(--tint-primary)",
-                        }}
+                        className="type-footnote font-semibold apple-tabular"
+                        style={{ color: "var(--tint-primary)" }}
                       >
                         {item.myhsseId}
                       </span>
                       <span
-                        className="rounded-lg px-2 py-0.5 text-xs font-medium"
-                        style={{
-                          backgroundColor: "var(--bg-surface-secondary)",
-                          color: "var(--text-secondary)",
-                        }}
+                        className="type-footnote"
+                        style={{ color: "var(--text-secondary)" }}
                       >
-                        {item.workerType}
+                        · {item.workerType}
                       </span>
                     </div>
-                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
                       {item.companyName ?? "Perusahaan tidak tercatat"} · Dikirim pukul{" "}
                       <span className="apple-tabular">
                         {formatSubmittedTime(item.createdAt)}
@@ -542,19 +492,18 @@ export function DashboardGateQueuePage() {
                   </div>
 
                   <div
-                    className="inline-flex items-center gap-2 rounded-2xl px-3 py-1.5"
+                    className="inline-flex items-center gap-2 rounded-xl px-3 py-1.5"
                     style={{
-                      backgroundColor: slaBg,
+                      backgroundColor: "var(--fill)",
                       color: slaFg,
-                      border: "1px solid var(--border-subtle)",
                     }}
                   >
                     <Clock className="h-4 w-4 shrink-0" />
                     <div className="text-right">
-                      <p className="apple-tabular text-sm font-bold leading-none">
+                      <p className="apple-tabular type-subhead font-bold leading-none">
                         {sla.formatted} / 05:00
                       </p>
-                      <p className="mt-0.5 text-[0.6875rem] font-semibold leading-none">
+                      <p className="mt-0.5 type-caption font-semibold leading-none">
                         {sla.overdue ? "Melewati SLA > 5 menit" : "SLA <= 5 menit"}
                       </p>
                     </div>
@@ -634,26 +583,23 @@ export function DashboardGateQueuePage() {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay
-            className="fixed inset-0 z-50 backdrop-blur-xs"
-            style={{ backgroundColor: "rgba(15, 23, 42, 0.55)" }}
-          />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
           <Dialog.Content
-            className="apple-glass fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl p-5 sm:p-6 outline-none"
-            style={{ backgroundColor: "var(--bg-surface)" }}
+            className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-5 sm:p-6 outline-none"
+            style={{ backgroundColor: "var(--bg-elevated)" }}
           >
             {selectedItem ? (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <Dialog.Title
-                      className="apple-display text-lg font-bold sm:text-xl"
+                      className="type-title-3"
                       style={{ color: "var(--text-primary)" }}
                     >
                       Tinjau Foto APD · {selectedItem.workerName}
                     </Dialog.Title>
                     <Dialog.Description
-                      className="mt-0.5 text-xs sm:text-sm"
+                      className="mt-0.5 type-footnote sm:type-subhead"
                       style={{ color: "var(--text-secondary)" }}
                     >
                       {selectedItem.myhsseId} · {selectedItem.workerType}
@@ -667,7 +613,7 @@ export function DashboardGateQueuePage() {
                       aria-label="Tutup modal foto APD"
                       className="apple-pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full cursor-pointer"
                       style={{
-                        backgroundColor: "var(--bg-surface-secondary)",
+                        backgroundColor: "var(--fill)",
                         color: "var(--text-secondary)",
                       }}
                     >
@@ -684,20 +630,13 @@ export function DashboardGateQueuePage() {
                       : sla.tone === "warn"
                         ? "var(--k3-warn)"
                         : "var(--k3-safe)";
-                  const slaBg =
-                    sla.tone === "danger"
-                      ? "var(--k3-danger-soft)"
-                      : sla.tone === "warn"
-                        ? "var(--k3-warn-soft)"
-                        : "var(--k3-safe-soft)";
 
                   return (
                     <div
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-xs font-semibold"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 type-footnote font-semibold"
                       style={{
-                        backgroundColor: slaBg,
+                        backgroundColor: "var(--fill)",
                         color: slaFg,
-                        border: "1px solid var(--border-subtle)",
                       }}
                     >
                       <span className="inline-flex items-center gap-1.5">
@@ -724,19 +663,19 @@ export function DashboardGateQueuePage() {
 
                 {photosQuery.isLoading ? (
                   <div
-                    className="flex items-center justify-center gap-2 rounded-2xl py-12 text-sm"
+                    className="flex items-center justify-center gap-2 rounded-xl py-12 type-subhead"
                     style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
+                      backgroundColor: "var(--fill)",
                       color: "var(--text-secondary)",
                     }}
                   >
-                    <Camera className="h-4 w-4 animate-pulse" />
+                    <Camera className="h-4 w-4" />
                     <span>Mengambil foto terkompresi dari server...</span>
                   </div>
                 ) : photosQuery.isError ? (
                   <div
                     role="alert"
-                    className="rounded-2xl p-4 text-sm space-y-2"
+                    className="rounded-xl p-4 type-subhead space-y-2"
                     style={{
                       backgroundColor: "var(--k3-danger-soft)",
                       color: "var(--k3-danger)",
@@ -758,54 +697,66 @@ export function DashboardGateQueuePage() {
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <div
-                      className="rounded-2xl p-3 space-y-2"
-                      style={{
-                        backgroundColor: "var(--bg-surface-secondary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      <p className="text-xs font-semibold">
+                    <div className="space-y-1.5">
+                      <p className="type-footnote font-semibold">
                         Foto Setengah Badan (Wajah, Helm &amp; Rompi)
                       </p>
                       {photosQuery.data?.selfiePhotoRef ? (
-                        <img
-                          src={photosQuery.data.selfiePhotoRef}
-                          alt={`Foto setengah badan ${selectedItem.workerName}`}
-                          className="h-56 w-full rounded-xl object-cover"
-                          style={{ backgroundColor: "var(--bg-canvas)" }}
-                        />
-                      ) : (
-                        <div
-                          className="flex h-56 items-center justify-center rounded-xl text-xs"
-                          style={{ color: "var(--text-tertiary)" }}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxPhoto({
+                              src: photosQuery.data!.selfiePhotoRef,
+                              alt: `Foto setengah badan ${selectedItem.workerName}`,
+                              caption: `${selectedItem.workerName} · Setengah Badan`,
+                            })
+                          }
+                          className="block w-full aspect-[3/4] overflow-hidden rounded-xl bg-black cursor-zoom-in"
+                          aria-label={`Perbesar foto setengah badan ${selectedItem.workerName}`}
                         >
-                          Foto tidak tersedia
+                          <img
+                            src={photosQuery.data.selfiePhotoRef}
+                            alt={`Foto setengah badan ${selectedItem.workerName}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-contain"
+                          />
+                        </button>
+                      ) : (
+                        <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-xl bg-[var(--fill)]">
+                          <ImageOff aria-hidden="true" className="h-6 w-6 text-[var(--text-tertiary)]" />
+                          <span className="type-footnote text-[var(--text-secondary)]">Foto tidak tersedia</span>
                         </div>
                       )}
                     </div>
 
-                    <div
-                      className="rounded-2xl p-3 space-y-2"
-                      style={{
-                        backgroundColor: "var(--bg-surface-secondary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      <p className="text-xs font-semibold">Foto Sepatu Safety</p>
+                    <div className="space-y-1.5">
+                      <p className="type-footnote font-semibold">Foto Sepatu Safety</p>
                       {photosQuery.data?.bootsPhotoRef ? (
-                        <img
-                          src={photosQuery.data.bootsPhotoRef}
-                          alt={`Foto sepatu safety ${selectedItem.workerName}`}
-                          className="h-56 w-full rounded-xl object-cover"
-                          style={{ backgroundColor: "var(--bg-canvas)" }}
-                        />
-                      ) : (
-                        <div
-                          className="flex h-56 items-center justify-center rounded-xl text-xs"
-                          style={{ color: "var(--text-tertiary)" }}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxPhoto({
+                              src: photosQuery.data!.bootsPhotoRef,
+                              alt: `Foto sepatu safety ${selectedItem.workerName}`,
+                              caption: `${selectedItem.workerName} · Sepatu Safety`,
+                            })
+                          }
+                          className="block w-full aspect-[4/3] overflow-hidden rounded-xl bg-black cursor-zoom-in"
+                          aria-label={`Perbesar foto sepatu safety ${selectedItem.workerName}`}
                         >
-                          Foto tidak tersedia
+                          <img
+                            src={photosQuery.data.bootsPhotoRef}
+                            alt={`Foto sepatu safety ${selectedItem.workerName}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-contain"
+                          />
+                        </button>
+                      ) : (
+                        <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-xl bg-[var(--fill)]">
+                          <ImageOff aria-hidden="true" className="h-6 w-6 text-[var(--text-tertiary)]" />
+                          <span className="type-footnote text-[var(--text-secondary)]">Foto tidak tersedia</span>
                         </div>
                       )}
                     </div>
@@ -813,8 +764,8 @@ export function DashboardGateQueuePage() {
                 )}
 
                 <div
-                  className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t"
-                  style={{ borderColor: "var(--border-subtle)" }}
+                  className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t-[0.5px]"
+                  style={{ borderColor: "var(--separator)" }}
                 >
                   <AppleButton
                     variant="danger"
@@ -868,6 +819,16 @@ export function DashboardGateQueuePage() {
       <DashboardCsmsLeaderboard coachingThreshold={calibration?.csmsInductionMinPct} />
       <DashboardAppealsPanel reviewerId={isHsse || user.role === "safety_committee" ? user.id : undefined} isHsse={isHsse} />
       <DashboardInductionEditor key={user.id} drafts={overview.data?.inductionDrafts} isHsse={isHsse} />
+
+      <PhotoLightbox
+        open={Boolean(lightboxPhoto)}
+        onOpenChange={(open) => {
+          if (!open) setLightboxPhoto(null);
+        }}
+        src={lightboxPhoto?.src}
+        alt={lightboxPhoto?.alt ?? "Foto APD"}
+        caption={lightboxPhoto?.caption}
+      />
     </div>
   );
 }

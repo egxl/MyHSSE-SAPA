@@ -12,7 +12,7 @@ import {
   useSimPreset,
   type PublicUser,
 } from "../lib/api";
-import { AppleButton, GlassCard, StatusPill } from "../ui/primitives";
+import { AppleButton, FIELD_CLASS, GlassCard, StatusLabel } from "../ui/primitives";
 
 interface LookupResponse {
   user: PublicUser;
@@ -83,7 +83,7 @@ export function F1RegistrationPage() {
   if (isLoading) {
     return (
       <GlassCard>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Memuat profil MyHSSE...
         </p>
       </GlassCard>
@@ -93,8 +93,8 @@ export function F1RegistrationPage() {
   if (!user) {
     return (
       <GlassCard className="space-y-3">
-        <h2 className="apple-display text-lg font-bold">Masuk Diperlukan</h2>
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        <h2 className="type-title-3">Masuk Diperlukan</h2>
+        <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
           Silakan masuk menggunakan ID MyHSSE Anda terlebih dahulu.
         </p>
         <AppleButton onClick={() => navigate("/login")}>Ke Halaman Masuk</AppleButton>
@@ -127,39 +127,31 @@ export function F1RegistrationPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <GlassCard padding="md">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: "var(--tint-primary)" }}
-            >
-              Tahap F1 · Registrasi Awal
-            </p>
-            <h1 className="apple-display mt-0.5 text-xl font-bold">Verifikasi Identitas MyHSSE</h1>
-          </div>
-          <StatusPill status={effectiveUser.accessStatus} size="sm" />
+    <div className="space-y-5">
+      <div>
+        <p className="type-footnote font-semibold" style={{ color: "var(--tint-primary)" }}>
+          Tahap F1 · Registrasi Awal
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="type-large-title">Verifikasi MyHSSE</h1>
+          <StatusLabel status={effectiveUser.accessStatus} />
         </div>
+      </div>
 
-        <form onSubmit={handleLookupSubmit} className="mt-3 flex gap-2">
+      <GlassCard padding="md" className="space-y-3">
+        <form onSubmit={handleLookupSubmit} className="flex gap-2">
           <input
             type="text"
             value={lookupId}
             onChange={(e) => setLookupId(e.target.value)}
             placeholder="ID MyHSSE"
             aria-label="ID MyHSSE"
-            className="flex-1 rounded-xl px-3 py-2 text-sm outline-none"
-            style={{
-              backgroundColor: "var(--bg-surface-secondary)",
-              color: "var(--text-primary)",
-              border: "1px solid var(--border-subtle)",
-            }}
+            className={`${FIELD_CLASS} flex-1`}
           />
           <AppleButton
             type="submit"
             variant="secondary"
-            size="sm"
+            size="md"
             loading={lookupMutation.isPending}
           >
             <Search className="h-4 w-4" />
@@ -168,7 +160,7 @@ export function F1RegistrationPage() {
         </form>
 
         {lookupMutation.isError ? (
-          <p className="mt-2 text-xs font-medium" style={{ color: "var(--k3-danger)" }}>
+          <p className="type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
             {lookupMutation.error instanceof ApiError &&
             lookupMutation.error.code === "USER_NOT_FOUND"
               ? "ID MyHSSE tidak ditemukan."
@@ -177,21 +169,21 @@ export function F1RegistrationPage() {
         ) : null}
 
         <div
-          className="mt-3 rounded-2xl p-3.5"
+          className="rounded-2xl p-4"
           style={{
-            background: "linear-gradient(135deg, #003c75 0%, #00529b 100%)",
-            color: "#ffffff",
+            backgroundColor: "var(--tint-primary)",
+            color: "var(--text-on-tint)",
           }}
         >
-          <div className="flex items-center justify-between text-[0.6875rem] font-semibold tracking-wider opacity-85">
+          <div className="flex items-center justify-between type-caption font-semibold opacity-85">
             <span className="flex items-center gap-1.5">
               <IdCard className="h-4 w-4" />
-              <span>ID CARD MYHSSE</span>
+              <span>ID MyHSSE</span>
             </span>
-            <span>{effectiveUser.myhsseId}</span>
+            <span className="apple-tabular">{effectiveUser.myhsseId}</span>
           </div>
-          <p className="apple-display mt-2 text-lg font-bold">{effectiveUser.name}</p>
-          <p className="text-xs opacity-90">
+          <p className="type-title-3 mt-2">{effectiveUser.name}</p>
+          <p className="type-footnote opacity-90">
             {effectiveUser.workerType} · {lookupData?.company?.name ?? "Pelindo Terminal"}
           </p>
         </div>
@@ -201,9 +193,9 @@ export function F1RegistrationPage() {
         <GlassCard className="space-y-3">
           <div className="flex items-center gap-2" style={{ color: "var(--k3-safe)" }}>
             <BadgeCheck className="h-5 w-5" />
-            <h2 className="text-base font-bold">Identitas & Liveness Sudah Terverifikasi</h2>
+            <h2 className="type-headline">Identitas &amp; Liveness Sudah Terverifikasi</h2>
           </div>
-          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+          <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
             Anda dapat langsung melanjutkan ke pemeriksaan APD harian (F2a).
           </p>
           <AppleButton fullWidth onClick={() => navigate("/f2a")}>
@@ -215,18 +207,15 @@ export function F1RegistrationPage() {
       {escalated ? (
         <GlassCard
           padding="md"
-          style={{
-            borderColor: "var(--k3-danger)",
-            backgroundColor: "var(--k3-danger-soft)",
-          }}
+          style={{ backgroundColor: "var(--k3-danger-soft)" }}
         >
           <div className="flex items-start gap-2.5">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--k3-danger)" }} />
-            <div className="space-y-2">
-              <h2 className="text-sm font-bold" style={{ color: "var(--k3-danger)" }}>
+            <div className="space-y-1.5">
+              <h2 className="type-subhead font-bold" style={{ color: "var(--k3-danger)" }}>
                 Eskalasi ke Petugas Gate (2x Gagal Liveness)
               </h2>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
+              <p className="type-footnote leading-relaxed" style={{ color: "var(--text-primary)" }}>
                 Verifikasi wajah otomatis gagal {failCount} kali. Silakan menuju pos Petugas Gate
                 dengan membawa ID Card MyHSSE Anda untuk verifikasi identitas manual sebelum dapat
                 melanjutkan ke pemeriksaan APD.
@@ -239,8 +228,8 @@ export function F1RegistrationPage() {
       {!alreadyVerified && !escalated ? (
         <GlassCard className="space-y-4">
           <div>
-            <h2 className="apple-display text-base font-bold">Uji Liveness Wajah</h2>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+            <h2 className="type-headline">Uji Liveness Wajah</h2>
+            <p className="mt-0.5 type-footnote" style={{ color: "var(--text-secondary)" }}>
               Ikuti instruksi di depan kamera: <strong>kedip, lalu toleh</strong> perlahan.
             </p>
           </div>
@@ -259,7 +248,7 @@ export function F1RegistrationPage() {
           {verifyResult && !verifyResult.verified ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs"
+              className="flex items-start gap-2 rounded-xl px-3 py-2.5 type-footnote"
               style={{
                 backgroundColor: "var(--k3-warn-soft)",
                 color: "var(--k3-warn)",
@@ -273,7 +262,7 @@ export function F1RegistrationPage() {
             </div>
           ) : null}
 
-          <label className="flex items-start gap-2.5 text-xs leading-relaxed cursor-pointer">
+          <label className="flex items-start gap-2.5 type-footnote leading-relaxed cursor-pointer">
             <input
               type="checkbox"
               checked={uuPdpConsent}
@@ -287,7 +276,7 @@ export function F1RegistrationPage() {
           </label>
 
           {verifyMutation.isError ? (
-            <p className="text-xs font-medium" style={{ color: "var(--k3-danger)" }}>
+            <p className="type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
               {verifyMutation.error instanceof ApiError
                 ? verifyMutation.error.message
                 : "Gagal mengirim verifikasi F1."}
@@ -302,7 +291,7 @@ export function F1RegistrationPage() {
             loading={verifyMutation.isPending}
             onClick={handleVerifySubmit}
           >
-            Verifikasi Identitas & Lanjut ke F2a
+            Verifikasi Identitas &amp; Lanjut ke F2a
           </AppleButton>
         </GlassCard>
       ) : null}

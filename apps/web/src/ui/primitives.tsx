@@ -1,5 +1,6 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
-import { Moon, Sun } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useEffect, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { Award, Ban, CheckCircle2, CircleDashed, Clock, Moon, Sun, X } from "lucide-react";
 import type { AccessStatus, TierName } from "@sapa/shared";
 
 /**
@@ -10,6 +11,15 @@ export const APPLE_SPRING = {
   bounce: 0,
   duration: 0.35,
 };
+
+export const FIELD_CLASS =
+  "h-11 w-full rounded-[10px] px-3 type-body bg-[var(--fill)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
+
+export const SEGMENTED_LIST_CLASS =
+  "inline-flex items-center rounded-[9px] p-0.5 bg-[var(--fill)]";
+
+export const SEGMENTED_TRIGGER_CLASS =
+  "apple-pressable rounded-[7px] px-3 py-1.5 type-footnote font-semibold cursor-pointer text-[var(--text-secondary)] data-[state=active]:bg-[var(--segmented-thumb)] data-[state=active]:text-[var(--text-primary)] data-[state=active]:[box-shadow:var(--segmented-thumb-shadow)]";
 
 export type AppleButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type AppleButtonSize = "sm" | "md" | "lg";
@@ -22,9 +32,9 @@ export interface AppleButtonProps extends ButtonHTMLAttributes<HTMLButtonElement
 }
 
 const BUTTON_SIZE_CLASSES: Record<AppleButtonSize, string> = {
-  sm: "h-9 px-3.5 text-sm rounded-xl gap-1.5",
-  md: "h-11 px-4 text-base rounded-2xl gap-2",
-  lg: "h-12 px-5 text-base rounded-2xl gap-2",
+  sm: "h-9 px-3.5 text-[0.9375rem] gap-1.5",
+  md: "h-11 px-4 text-[1.0625rem] gap-2",
+  lg: "h-[3.125rem] px-5 text-[1.0625rem] gap-2",
 };
 
 function getButtonVariantStyle(variant: AppleButtonVariant): React.CSSProperties {
@@ -41,9 +51,8 @@ function getButtonVariantStyle(variant: AppleButtonVariant): React.CSSProperties
       };
     case "secondary":
       return {
-        backgroundColor: "var(--bg-surface-secondary)",
-        color: "var(--text-primary)",
-        border: "1px solid var(--border-subtle)",
+        backgroundColor: "var(--fill)",
+        color: "var(--tint-primary)",
       };
     case "ghost":
       return {
@@ -75,7 +84,7 @@ export function AppleButton({
       type={type}
       disabled={isDisabled}
       className={[
-        "apple-pressable inline-flex items-center justify-center font-semibold tracking-tight",
+        "apple-pressable inline-flex items-center justify-center rounded-xl font-semibold",
         "select-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tint-primary)]",
         BUTTON_SIZE_CLASSES[size],
@@ -106,135 +115,284 @@ const ACCESS_STATUS_META: Record<
   {
     label: string;
     fgVar: string;
-    bgVar: string;
+    Icon: typeof CircleDashed;
   }
 > = {
   unverified: {
     label: "Belum terverifikasi",
-    fgVar: "var(--k3-neutral)",
-    bgVar: "var(--k3-neutral-soft)",
+    fgVar: "var(--text-secondary)",
+    Icon: CircleDashed,
   },
   inactive: {
     label: "Akses belum aktif",
     fgVar: "var(--k3-warn)",
-    bgVar: "var(--k3-warn-soft)",
+    Icon: Clock,
   },
   active: {
     label: "Akses aktif",
     fgVar: "var(--k3-safe)",
-    bgVar: "var(--k3-safe-soft)",
+    Icon: CheckCircle2,
   },
   blocked: {
     label: "Akses diblokir",
     fgVar: "var(--k3-danger)",
-    bgVar: "var(--k3-danger-soft)",
+    Icon: Ban,
   },
 };
 
-export interface StatusPillProps {
+export interface StatusLabelProps {
   status: AccessStatus;
-  size?: "sm" | "md";
+  compact?: boolean;
   className?: string;
 }
 
 /**
- * Semantic K3 access status badge (`Belum terverifikasi`, `Akses belum aktif`, `Akses aktif`, `Akses diblokir`).
+ * Semantic K3 access status indicator using colored SF-style glyph + plain text.
  */
-export function StatusPill({ status, size = "sm", className = "" }: StatusPillProps) {
+export function StatusLabel({ status, compact = false, className = "" }: StatusLabelProps) {
   const meta = ACCESS_STATUS_META[status];
-  const sizeClass =
-    size === "sm" ? "px-2.5 py-1 text-xs gap-1.5" : "px-3 py-1.5 text-sm gap-2";
+  const Icon = meta.Icon;
 
   return (
     <span
+      title={compact ? meta.label : undefined}
       className={[
-        "inline-flex items-center rounded-full font-semibold tracking-tight whitespace-nowrap",
-        sizeClass,
+        "inline-flex items-center gap-1 type-footnote font-semibold whitespace-nowrap",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{
-        color: meta.fgVar,
-        backgroundColor: meta.bgVar,
-        border: "1px solid var(--border-subtle)",
-      }}
+      style={{ color: meta.fgVar }}
     >
-      <span
-        aria-hidden="true"
-        className="h-2 w-2 rounded-full shrink-0"
-        style={{ backgroundColor: meta.fgVar }}
-      />
-      <span>{meta.label}</span>
+      <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+      <span className={compact ? "sr-only" : undefined}>{meta.label}</span>
     </span>
   );
 }
 
-const TIER_META: Record<TierName, { fgVar: string; bgVar: string }> = {
-  Bronze: { fgVar: "var(--k3-warn)", bgVar: "var(--k3-warn-soft)" },
-  Silver: { fgVar: "var(--k3-neutral)", bgVar: "var(--k3-neutral-soft)" },
-  Gold: { fgVar: "var(--k3-warn)", bgVar: "var(--k3-warn-soft)" },
-  Platinum: { fgVar: "var(--tint-primary)", bgVar: "var(--tint-primary-soft)" },
-};
-
-export interface TierBadgeProps {
+export interface TierLabelProps {
   tier: TierName;
   className?: string;
 }
 
 /**
- * Compact K3 gamification tier pill (`Bronze` | `Silver` | `Gold` | `Platinum`).
+ * Compact K3 gamification tier label (`Bronze` | `Silver` | `Gold` | `Platinum`).
  */
-export function TierBadge({ tier, className = "" }: TierBadgeProps) {
-  const meta = TIER_META[tier];
+export function TierLabel({ tier, className = "" }: TierLabelProps) {
   return (
     <span
       className={[
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-tight",
+        "inline-flex items-center gap-1 type-footnote font-semibold whitespace-nowrap",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={{ color: "var(--text-secondary)" }}
+    >
+      <Award aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+      <span>{tier}</span>
+    </span>
+  );
+}
+
+export interface CriticalBadgeProps {
+  children: ReactNode;
+  className?: string;
+}
+
+/**
+ * High-severity filled capsule reserved strictly for active Stop Work alerts.
+ */
+export function CriticalBadge({ children, className = "" }: CriticalBadgeProps) {
+  return (
+    <span
+      className={[
+        "inline-flex items-center rounded-full px-2 py-0.5 type-caption font-bold whitespace-nowrap",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
       style={{
-        color: meta.fgVar,
-        backgroundColor: meta.bgVar,
-        border: "1px solid var(--border-subtle)",
+        backgroundColor: "var(--k3-danger)",
+        color: "var(--text-on-tint)",
       }}
     >
-      {tier}
+      {children}
     </span>
+  );
+}
+
+export interface SectionHeaderProps extends HTMLAttributes<HTMLElement> {
+  as?: "h2" | "h3" | "p";
+}
+
+/**
+ * iOS grouped section header rendered above a card.
+ */
+export function SectionHeader({
+  as: Tag = "h2",
+  className = "",
+  children,
+  ...rest
+}: SectionHeaderProps) {
+  return (
+    <Tag className={["type-section-header", className].filter(Boolean).join(" ")} {...rest}>
+      {children}
+    </Tag>
+  );
+}
+
+export interface SegmentedControlItem {
+  value: string;
+  label: string;
+}
+
+export interface SegmentedControlProps {
+  items: SegmentedControlItem[];
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/**
+ * Apple-style segmented control with raised thumb over neutral fill track.
+ */
+export function SegmentedControl({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+  disabled = false,
+  className = "",
+}: SegmentedControlProps) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={["inline-flex items-center rounded-[9px] p-0.5 gap-0.5", className]
+        .filter(Boolean)
+        .join(" ")}
+      style={{ backgroundColor: "var(--fill)" }}
+    >
+      {items.map((item) => {
+        const isActive = item.value === value;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            disabled={disabled}
+            aria-pressed={isActive}
+            onClick={() => onChange(item.value)}
+            className="apple-pressable rounded-[7px] px-2.5 py-1 type-footnote font-semibold cursor-pointer disabled:opacity-50"
+            style={{
+              backgroundColor: isActive ? "var(--segmented-thumb)" : "transparent",
+              boxShadow: isActive ? "var(--segmented-thumb-shadow)" : "none",
+              color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
 export interface GlassCardProps extends HTMLAttributes<HTMLDivElement> {
   padding?: "none" | "sm" | "md" | "lg";
+  inset?: boolean;
 }
 
 const CARD_PADDING_CLASSES: Record<NonNullable<GlassCardProps["padding"]>, string> = {
   none: "",
   sm: "p-3",
-  md: "p-4 sm:p-5",
-  lg: "p-5 sm:p-6",
+  md: "p-4",
+  lg: "p-5",
 };
 
 /**
- * Translucent Apple HIG material card with hairline border and layered elevation.
+ * Opaque iOS inset-grouped surface card with optional hairline-separated rows.
  */
 export function GlassCard({
   padding = "md",
+  inset = false,
   className = "",
+  style,
   children,
   ...rest
 }: GlassCardProps) {
   return (
     <div
-      className={["apple-glass rounded-2xl", CARD_PADDING_CLASSES[padding], className]
+      className={[
+        "rounded-xl",
+        inset ? "p-0 overflow-hidden grouped-rows" : CARD_PADDING_CLASSES[padding],
+        className,
+      ]
         .filter(Boolean)
         .join(" ")}
+      style={{
+        backgroundColor: "var(--bg-surface)",
+        ...style,
+      }}
       {...rest}
     >
       {children}
     </div>
+  );
+}
+
+export interface PhotoLightboxProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  src: string | null | undefined;
+  alt: string;
+  caption?: string;
+}
+
+/**
+ * Full-screen evidence & PPE photo viewer without blur scrims or cropping.
+ */
+export function PhotoLightbox({
+  open,
+  onOpenChange,
+  src,
+  alt,
+  caption,
+}: PhotoLightboxProps) {
+  if (!src) return null;
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/95" />
+        <Dialog.Content
+          aria-label={alt}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 outline-none"
+        >
+          <Dialog.Close asChild>
+            <button
+              type="button"
+              aria-label="Tutup foto"
+              className="apple-pressable fixed right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </Dialog.Close>
+          <img
+            src={src}
+            alt={alt}
+            className="max-h-[88dvh] max-w-[94vw] object-contain rounded-lg"
+          />
+          {caption ? (
+            <Dialog.Description className="mt-3 text-center type-footnote text-white/80">
+              {caption}
+            </Dialog.Description>
+          ) : null}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -298,9 +456,8 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
         .filter(Boolean)
         .join(" ")}
       style={{
-        backgroundColor: "var(--bg-surface-secondary)",
+        backgroundColor: "var(--fill)",
         color: "var(--text-primary)",
-        border: "1px solid var(--border-subtle)",
       }}
     >
       {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

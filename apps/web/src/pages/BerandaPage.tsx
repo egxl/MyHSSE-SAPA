@@ -1,8 +1,8 @@
 import { DEFAULT_CALIBRATION } from "@sapa/shared";
-import { AlertTriangle, CloudSun, FileWarning, MapPin } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CloudSun, FileWarning, MapPin } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCurrentUser, useMyPoints, useSimState, useWeatherInfoK3, useZones, type PointsMeResponse } from "../lib/api";
-import { AppleButton, GlassCard, TierBadge } from "../ui/primitives";
+import { AppleButton, GlassCard, SectionHeader, TierLabel } from "../ui/primitives";
 import { formatK3Time, reportCategoryLabel } from "./InfoK3Page";
 
 const number = new Intl.NumberFormat("id-ID");
@@ -17,47 +17,55 @@ const FOCUS_STATUS = {
   failed: "Tidak tercapai",
   pending: "Belum selesai",
 };
-const detailLink = "font-semibold text-[var(--tint-primary)] underline underline-offset-4";
+const detailLink = "type-subhead font-semibold text-[var(--tint-primary)]";
 
 function TodayMissions({ missions, inductionPoints }: {
   missions: PointsMeResponse["todayMissions"];
   inductionPoints: number;
 }) {
   return (
-    <GlassCard className="space-y-3">
-      <h2 className="text-base font-bold">Misi hari ini</h2>
-      <dl className="space-y-2 text-sm">
-        <div className="flex items-baseline justify-between gap-3">
-          <dt>Induksi harian <strong className="text-[var(--tint-primary)]">+{inductionPoints}</strong></dt>
-          <dd className={missions.inductionDone ? "text-[var(--k3-safe)]" : "text-[var(--text-secondary)]"}>
+    <div>
+      <SectionHeader>Misi hari ini</SectionHeader>
+      <GlassCard inset>
+        <div className="flex items-baseline justify-between gap-3 px-4 py-3 type-subhead">
+          <span>
+            Induksi harian{" "}
+            <strong className="apple-tabular text-[var(--tint-primary)]">+{inductionPoints}</strong>
+          </span>
+          <span className={missions.inductionDone ? "font-semibold text-[var(--k3-safe)]" : "text-[var(--text-secondary)]"}>
             {missions.inductionDone ? "Selesai" : "Belum selesai"}
-          </dd>
+          </span>
         </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt>Misi Fokus <strong className="text-[var(--tint-primary)]">+{DEFAULT_CALIBRATION.focusMission}</strong></dt>
-          <dd className={missions.focusMissionStatus === "passed" ? "text-[var(--k3-safe)]" : "text-[var(--text-secondary)]"}>
+        <div className="flex items-baseline justify-between gap-3 px-4 py-3 type-subhead">
+          <span>
+            Misi Fokus{" "}
+            <strong className="apple-tabular text-[var(--tint-primary)]">+{DEFAULT_CALIBRATION.focusMission}</strong>
+          </span>
+          <span className={missions.focusMissionStatus === "passed" ? "font-semibold text-[var(--k3-safe)]" : "text-[var(--text-secondary)]"}>
             {FOCUS_STATUS[missions.focusMissionStatus]}
-          </dd>
+          </span>
         </div>
-      </dl>
-      <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3 text-sm">
-        <h3 className="font-semibold">Laporan hari ini</h3>
-        {missions.recentReports.length === 0 ? (
-          <p className="text-[var(--text-secondary)]">Belum ada laporan hari ini.</p>
-        ) : (
-          <ul className="space-y-2">
-            {missions.recentReports.map((report) => (
-              <li key={report.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                <span>{reportCategoryLabel(report.category)}</span>
-                <span className="text-xs text-[var(--text-secondary)]">
-                  {REPORT_STATUS[report.status]} · <time dateTime={report.incidentTime}>{formatK3Time(report.incidentTime)}</time>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </GlassCard>
+        <div className="px-4 py-3 space-y-2">
+          <h3 className="type-footnote font-semibold" style={{ color: "var(--text-secondary)" }}>
+            Laporan hari ini
+          </h3>
+          {missions.recentReports.length === 0 ? (
+            <p className="type-subhead text-[var(--text-secondary)]">Belum ada laporan hari ini.</p>
+          ) : (
+            <ul className="space-y-2">
+              {missions.recentReports.map((report) => (
+                <li key={report.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 type-subhead">
+                  <span>{reportCategoryLabel(report.category)}</span>
+                  <span className="type-footnote apple-tabular text-[var(--text-secondary)]">
+                    {REPORT_STATUS[report.status]} · <time dateTime={report.incidentTime}>{formatK3Time(report.incidentTime)}</time>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </GlassCard>
+    </div>
   );
 }
 
@@ -76,14 +84,14 @@ export function BerandaPage() {
   const data = points.data;
 
   if (isPending) {
-    return <GlassCard role="status">Memuat Beranda…</GlassCard>;
+    return <GlassCard role="status" className="type-subhead text-[var(--text-secondary)]">Memuat Beranda…</GlassCard>;
   }
 
   if (!user) {
     return (
       <GlassCard className="space-y-3">
-        <h1 className="apple-display text-2xl font-bold">Beranda Pekerja</h1>
-        <p className="text-sm text-[var(--text-secondary)]">Masuk dengan ID MyHSSE untuk memulai verifikasi akses.</p>
+        <h1 className="type-large-title">Beranda Pekerja</h1>
+        <p className="type-subhead text-[var(--text-secondary)]">Masuk dengan ID MyHSSE untuk memulai verifikasi akses.</p>
         <AppleButton onClick={() => navigate("/login")}>Masuk</AppleButton>
       </GlassCard>
     );
@@ -95,31 +103,40 @@ export function BerandaPage() {
   const inductionPoints = justActivated ? activation.pointsAwarded ?? DEFAULT_CALIBRATION.induction : DEFAULT_CALIBRATION.induction;
 
   return (
-    <div className="space-y-4">
-      <h1 className="apple-display text-2xl font-bold">Beranda</h1>
+    <div className="space-y-5">
+      <h1 className="type-large-title">Beranda</h1>
+
       <GlassCard padding="lg" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="apple-display break-words text-xl font-bold">{user.name}</h2>
-            <p className="text-sm text-[var(--text-secondary)]">{user.workerType}</p>
+            <h2 className="type-title-2 break-words">{user.name}</h2>
+            <p className="type-subhead text-[var(--text-secondary)]">{user.workerType}</p>
           </div>
           {data && (
             <div className="text-right">
-              <TierBadge tier={data.tier} className="uppercase" />
-              <p className="apple-display mt-1 text-2xl font-bold tabular-nums">{number.format(data.points90d)} <span className="text-sm">poin</span></p>
+              <TierLabel tier={data.tier} />
+              <p className="type-title-1 apple-tabular mt-0.5">
+                {number.format(data.points90d)}{" "}
+                <span className="type-subhead font-normal text-[var(--text-secondary)]">poin</span>
+              </p>
             </div>
           )}
         </div>
-        {points.isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Memuat poin…</p>}
-        {points.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Poin gagal diperbarui.</p>}
-        {data && <p className="text-sm text-[var(--text-secondary)]">
-          {data.nextTier ? `${number.format(data.pointsToNextTier)} poin lagi menuju ${data.nextTier}` : "Anda sudah mencapai tier tertinggi."}
-        </p>}
+        {points.isPending && <p role="status" className="type-subhead text-[var(--text-secondary)]">Memuat poin…</p>}
+        {points.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">Poin gagal diperbarui.</p>}
+        {data && (
+          <p className="type-subhead text-[var(--text-secondary)]">
+            {data.nextTier ? `${number.format(data.pointsToNextTier)} poin lagi menuju ${data.nextTier}` : "Anda sudah mencapai tier tertinggi."}
+          </p>
+        )}
         {isActive ? (
-          <p className="rounded-xl bg-[var(--k3-safe-soft)] px-3 py-2 text-sm font-semibold text-[var(--k3-safe)]">
-            {justActivated && activation.expiresAt
-              ? <>Akses aktif hingga <time dateTime={activation.expiresAt}>{formatK3Time(activation.expiresAt)}</time></>
-              : "Akses aktif (maks. 24 jam)"}
+          <p className="flex items-center gap-1.5 type-subhead font-semibold text-[var(--k3-safe)]">
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>
+              {justActivated && activation.expiresAt
+                ? <>Akses aktif hingga <time dateTime={activation.expiresAt}>{formatK3Time(activation.expiresAt)}</time></>
+                : "Akses aktif (maks. 24 jam)"}
+            </span>
           </p>
         ) : (
           <AppleButton size="sm" onClick={() => navigate(user.accessStatus === "unverified" ? "/f1" : "/f2a")}>
@@ -128,7 +145,7 @@ export function BerandaPage() {
         )}
       </GlassCard>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2.5">
         <AppleButton disabled={!isActive} onClick={() => navigate("/worker/lapor")}>
           <FileWarning aria-hidden="true" className="h-4 w-4 shrink-0" /> Tegur / lapor
         </AppleButton>
@@ -137,31 +154,55 @@ export function BerandaPage() {
         </AppleButton>
       </div>
 
-      <GlassCard className="space-y-2">
-        <h2 className="flex items-center gap-2 text-base font-bold">
-          <CloudSun aria-hidden="true" className="h-5 w-5 text-[var(--tint-primary)]" /> Cuaca terminal
-        </h2>
-        <p className="text-sm">
-          {snapshot
-            ? `Angin ${number.format(snapshot.windKnots)} kn · hembusan ${number.format(snapshot.gustKnots)} kn · ${snapshot.condition}`
-            : "Data cuaca belum tersedia."}
-        </p>
-        {weather.data?.activeNote && <p className="line-clamp-2 text-sm text-[var(--text-secondary)]">{weather.data.activeNote.meaningText}</p>}
-        <Link to="/worker/info" className={`text-sm ${detailLink}`}>Catatan K3</Link>
-      </GlassCard>
-
-      <GlassCard className="space-y-2">
-        <h2 className="flex items-center gap-2 text-base font-bold">
-          <MapPin aria-hidden="true" className="h-5 w-5 text-[var(--tint-primary)]" /> Zona Anda hari ini
-        </h2>
-        <p className="font-semibold">{currentZone?.name ?? zoneAlert?.zoneName ?? "Zona belum terdeteksi"}</p>
-        {zoneAlert && (
-          <div className="rounded-xl bg-[var(--k3-warn-soft)] px-3 py-2 text-sm">
-            <Link to="/worker/info?tab=zona-rawan" className={detailLink}>Zona rawan #{dangerIndex + 1}</Link>
-            <p className="mt-1">{zoneAlert.violations30d} pelanggaran · {zoneAlert.nearMisses30d} near miss (30 hari) · {zoneAlert.incidents90d} kecelakaan (90 hari)</p>
+      <div>
+        <SectionHeader>Cuaca terminal</SectionHeader>
+        <GlassCard inset>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 type-subhead">
+            <span className="flex items-center gap-2 text-[var(--text-secondary)]">
+              <CloudSun aria-hidden="true" className="h-4 w-4 text-[var(--tint-primary)]" />
+              Kondisi
+            </span>
+            <span className="apple-tabular text-right font-medium">
+              {snapshot
+                ? `${number.format(snapshot.windKnots)} kn · gust ${number.format(snapshot.gustKnots)} kn · ${snapshot.condition}`
+                : "Belum tersedia"}
+            </span>
           </div>
-        )}
-      </GlassCard>
+          {weather.data?.activeNote && (
+            <div className="px-4 py-3">
+              <p className="line-clamp-2 type-subhead text-[var(--text-secondary)]">{weather.data.activeNote.meaningText}</p>
+            </div>
+          )}
+          <div className="px-4 py-3">
+            <Link to="/worker/info" className={detailLink}>Lihat catatan K3</Link>
+          </div>
+        </GlassCard>
+      </div>
+
+      <div>
+        <SectionHeader>Zona Anda hari ini</SectionHeader>
+        <GlassCard inset>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 type-subhead">
+            <span className="flex items-center gap-2 text-[var(--text-secondary)]">
+              <MapPin aria-hidden="true" className="h-4 w-4 text-[var(--tint-primary)]" />
+              Lokasi
+            </span>
+            <span className="font-semibold text-right">
+              {currentZone?.name ?? zoneAlert?.zoneName ?? "Zona belum terdeteksi"}
+            </span>
+          </div>
+          {zoneAlert && (
+            <div className="bg-[var(--k3-warn-soft)] px-4 py-3 type-subhead">
+              <Link to="/worker/info?tab=zona-rawan" className="font-semibold text-[var(--k3-warn)]">
+                Zona rawan #{dangerIndex + 1}
+              </Link>
+              <p className="mt-1 type-footnote apple-tabular text-[var(--text-secondary)]">
+                {zoneAlert.violations30d} pelanggaran · {zoneAlert.nearMisses30d} near miss (30 hari) · {zoneAlert.incidents90d} kecelakaan (90 hari)
+              </p>
+            </div>
+          )}
+        </GlassCard>
+      </div>
 
       {data && <TodayMissions missions={data.todayMissions} inductionPoints={inductionPoints} />}
     </div>

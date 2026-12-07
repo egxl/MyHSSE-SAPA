@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME } from "@sapa/shared";
-import { KeyRound, LogIn, LogOut, ShieldCheck, UserCheck } from "lucide-react";
-import terminalPhoto from "../assets/sign-in-terminal.webp";
+import { ChevronRight, LogIn, LogOut, ShieldCheck } from "lucide-react";
+import hero640Avif from "../assets/sign-in-terminal-640.avif";
+import hero1120Avif from "../assets/sign-in-terminal-1120.avif";
+import hero640Webp from "../assets/sign-in-terminal-640.webp";
+import hero1120Webp from "../assets/sign-in-terminal-1120.webp";
 import {
   ApiError,
   IS_DEMO_SIM_ENABLED,
@@ -12,7 +15,7 @@ import {
   useLogout,
   type PublicUser,
 } from "../lib/api";
-import { AppleButton, GlassCard, StatusPill, ThemeToggle } from "../ui/primitives";
+import { AppleButton, GlassCard, SectionHeader, StatusLabel, ThemeToggle } from "../ui/primitives";
 
 const DEMO_LOGIN_ACCOUNTS: Array<{
   myhsseId: string;
@@ -92,129 +95,124 @@ export function LoginPage() {
 
   return (
     <div
-      className="min-h-dvh px-4 py-6 lg:grid lg:grid-cols-[minmax(0,28rem)_minmax(0,38.75rem)] lg:items-start lg:justify-center lg:gap-8 lg:px-8"
+      className="min-h-dvh lg:grid lg:grid-cols-2"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
-      <div className="mx-auto max-w-md space-y-4 lg:mx-0 lg:w-full">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/pwa-192x192.png"
-              alt="Logo SAPA"
-              className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-sm"
-            />
+      {/* Haris Illahi, Unsplash: https://unsplash.com/photos/ip0yX8W1veE */}
+      <picture className="block h-[32svh] w-full overflow-hidden lg:h-dvh lg:sticky lg:top-0">
+        <source
+          type="image/avif"
+          srcSet={`${hero640Avif} 640w, ${hero1120Avif} 1120w`}
+          sizes="(min-width: 1024px) 50vw, 100vw"
+        />
+        <source
+          type="image/webp"
+          srcSet={`${hero640Webp} 640w, ${hero1120Webp} 1120w`}
+          sizes="(min-width: 1024px) 50vw, 100vw"
+        />
+        <img
+          src={hero1120Webp}
+          width={1120}
+          height={630}
+          alt=""
+          fetchPriority="high"
+          decoding="async"
+          className="hero-photo h-full w-full object-cover object-[45%_55%]"
+        />
+      </picture>
+
+      <div className="mx-auto w-full max-w-md px-4 py-6 lg:flex lg:flex-col lg:justify-center lg:px-10 lg:py-10">
+        <div className="space-y-6">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="apple-display text-xl font-bold leading-none">{APP_NAME}</h1>
-              <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
-                Safety & Access Pelindo App
+              <p className="type-footnote font-semibold" style={{ color: "var(--tint-primary)" }}>
+                {APP_NAME} · Safety &amp; Access Pelindo App
               </p>
+              <h1 className="type-large-title mt-0.5">Masuk</h1>
             </div>
-          </div>
-          <ThemeToggle />
-        </div>
-
-        {user ? (
-          <GlassCard padding="md">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold" style={{ color: "var(--tint-primary)" }}>
-                  Sesi Aktif
-                </p>
-                <p className="truncate text-base font-bold">{user.name}</p>
-                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  {user.myhsseId} · {user.workerType}
-                </p>
-              </div>
-              <StatusPill status={user.accessStatus} size="sm" />
-            </div>
-            <div className="mt-3 flex gap-2">
-              <AppleButton
-                variant="primary"
-                size="sm"
-                fullWidth
-                onClick={() => navigate(getPostLoginRoute(user))}
-              >
-                Lanjutkan
-              </AppleButton>
-              <AppleButton
-                variant="secondary"
-                size="sm"
-                loading={logout.isPending}
-                onClick={() => logout.mutate()}
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Keluar</span>
-              </AppleButton>
-            </div>
-          </GlassCard>
-        ) : null}
-
-        <GlassCard padding="lg">
-          <div className="mb-4 flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5" style={{ color: "var(--tint-primary)" }} />
-            <h2 className="apple-display text-lg font-bold">Masuk dengan MyHSSE ID</h2>
+            <ThemeToggle />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
-            <div>
-              <label
-                htmlFor="login-myhsse-id"
-                className="mb-1 block text-xs font-semibold"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                ID MyHSSE
-              </label>
-              <input
-                id="login-myhsse-id"
-                type="text"
-                autoComplete="username"
-                value={myhsseId}
-                onChange={(e) => setMyhsseId(e.target.value)}
-                placeholder="Contoh: MH-27-04812"
-                required
-                className="w-full rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                style={{
-                  backgroundColor: "var(--bg-surface-secondary)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="login-pin"
-                className="mb-1 block text-xs font-semibold"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                PIN Keamanan
-              </label>
-              <div className="relative">
-                <input
-                  id="login-pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="current-password"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder="6 digit PIN"
-                  required
-                  className="w-full rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-surface-secondary)",
-                    color: "var(--text-primary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                />
-                <KeyRound
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                  style={{ color: "var(--text-tertiary)" }}
-                />
+          {user ? (
+            <GlassCard padding="md" className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="type-caption font-semibold" style={{ color: "var(--tint-primary)" }}>
+                    Sesi Aktif
+                  </p>
+                  <p className="truncate type-headline">{user.name}</p>
+                  <p className="type-footnote apple-tabular" style={{ color: "var(--text-secondary)" }}>
+                    {user.myhsseId} · {user.workerType}
+                  </p>
+                </div>
+                <StatusLabel status={user.accessStatus} />
               </div>
+              <div className="flex gap-2">
+                <AppleButton
+                  variant="primary"
+                  size="sm"
+                  fullWidth
+                  onClick={() => navigate(getPostLoginRoute(user))}
+                >
+                  Lanjutkan
+                </AppleButton>
+                <AppleButton
+                  variant="secondary"
+                  size="sm"
+                  loading={logout.isPending}
+                  onClick={() => logout.mutate()}
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Keluar</span>
+                </AppleButton>
+              </div>
+            </GlassCard>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div>
+              <div className="mb-1.5 flex items-center gap-1.5 px-4">
+                <ShieldCheck className="h-4 w-4" style={{ color: "var(--tint-primary)" }} />
+                <span className="type-footnote font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Masuk dengan MyHSSE ID
+                </span>
+              </div>
+              <GlassCard inset>
+                <label className="flex h-12 items-center gap-3 px-4">
+                  <span className="w-28 shrink-0 type-subhead" style={{ color: "var(--text-secondary)" }}>
+                    ID MyHSSE
+                  </span>
+                  <input
+                    id="login-myhsse-id"
+                    type="text"
+                    autoComplete="username"
+                    value={myhsseId}
+                    onChange={(e) => setMyhsseId(e.target.value)}
+                    placeholder="MH-27-04812"
+                    required
+                    className="flex-1 bg-transparent type-body outline-none placeholder:text-[var(--text-tertiary)]"
+                  />
+                </label>
+                <label className="flex h-12 items-center gap-3 px-4">
+                  <span className="w-28 shrink-0 type-subhead" style={{ color: "var(--text-secondary)" }}>
+                    PIN
+                  </span>
+                  <input
+                    id="login-pin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="current-password"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    placeholder="6 digit PIN"
+                    required
+                    className="flex-1 bg-transparent type-body outline-none placeholder:text-[var(--text-tertiary)]"
+                  />
+                </label>
+              </GlassCard>
               {IS_DEMO_SIM_ENABLED ? (
-                <p className="mt-1 text-[0.6875rem]" style={{ color: "var(--text-tertiary)" }}>
-                  PIN default demo: <code>123456</code>
+                <p className="mt-1.5 px-4 type-footnote" style={{ color: "var(--text-secondary)" }}>
+                  PIN default demo: <code className="apple-tabular">123456</code>
                 </p>
               ) : null}
             </div>
@@ -222,7 +220,7 @@ export function LoginPage() {
             {login.isError ? (
               <div
                 role="alert"
-                className="rounded-xl px-3 py-2 text-xs font-medium"
+                className="rounded-xl px-4 py-2.5 type-footnote font-medium"
                 style={{
                   backgroundColor: "var(--k3-danger-soft)",
                   color: "var(--k3-danger)",
@@ -243,61 +241,50 @@ export function LoginPage() {
               <span>Masuk</span>
             </AppleButton>
           </form>
-        </GlassCard>
 
-        {IS_DEMO_SIM_ENABLED ? (
-          <GlassCard padding="md">
-            <div className="mb-2.5 flex items-center gap-1.5">
-              <UserCheck className="h-4 w-4" style={{ color: "var(--tint-primary)" }} />
-              <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-tertiary)" }}>
-                Masuk Cepat Demo
-              </h3>
-            </div>
-            <div className="grid gap-2">
-              {DEMO_LOGIN_ACCOUNTS.map((account) => (
-                <button
-                  key={account.myhsseId}
-                  type="button"
-                  disabled={demoSwitch.isPending}
-                  onClick={() => handleDemoLogin(account.myhsseId)}
-                  className="apple-pressable flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: "var(--bg-surface-secondary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{account.label}</p>
-                    <p className="truncate text-xs" style={{ color: "var(--text-secondary)" }}>
-                      {account.note}
-                    </p>
-                  </div>
-                  <span
-                    className="shrink-0 rounded-lg px-2 py-0.5 text-[0.6875rem] font-semibold"
-                    style={{
-                      backgroundColor: "var(--tint-primary-soft)",
-                      color: "var(--tint-primary)",
-                    }}
+          {IS_DEMO_SIM_ENABLED ? (
+            <div>
+              <SectionHeader>Masuk cepat demo</SectionHeader>
+              <GlassCard inset>
+                {DEMO_LOGIN_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.myhsseId}
+                    type="button"
+                    disabled={demoSwitch.isPending}
+                    onClick={() => handleDemoLogin(account.myhsseId)}
+                    className="apple-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer disabled:opacity-50"
                   >
-                    {account.myhsseId}
-                  </span>
-                </button>
-              ))}
+                    <div className="min-w-0">
+                      <p className="truncate type-body">{account.label}</p>
+                      <p className="truncate type-footnote" style={{ color: "var(--text-secondary)" }}>
+                        {account.note}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className="type-footnote apple-tabular"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {account.myhsseId}
+                      </span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        style={{ color: "var(--text-tertiary)" }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </GlassCard>
+              {demoSwitch.isError ? (
+                <p className="mt-2 px-4 type-footnote font-medium" style={{ color: "var(--k3-danger)" }}>
+                  {demoSwitch.error.message}
+                </p>
+              ) : null}
             </div>
-            {demoSwitch.isError ? (
-              <p className="mt-2 text-xs font-medium" style={{ color: "var(--k3-danger)" }}>
-                {demoSwitch.error.message}
-              </p>
-            ) : null}
-          </GlassCard>
-        ) : null}
+          ) : null}
+        </div>
       </div>
-      {/* Haris Illahi, Unsplash: https://unsplash.com/photos/ip0yX8W1veE */}
-      <div
-        aria-hidden="true"
-        className="hidden h-[clamp(24rem,calc(100svh-3rem),42rem)] rounded-3xl bg-[var(--bg-surface-secondary)] bg-cover bg-center lg:block"
-        style={{ backgroundImage: `url("${terminalPhoto}")` }}
-      />
     </div>
   );
 }

@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
-import { AppleButton, GlassCard } from "../ui/primitives";
+import { AppleButton, CriticalBadge, GlassCard } from "../ui/primitives";
 
 const STOP_WORK_POLL_MS = 2500;
 export const STOP_WORK_ACTIVE_QUERY_KEY = ["stop-work", "active"] as const;
@@ -210,7 +210,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
         <GlassCard padding="md">
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 type-subhead"
             style={{ color: "var(--k3-danger)" }}
           >
             <span>
@@ -233,22 +233,19 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
       {events.length > 0 ? (
         hidden ? (
           <div
-            className="apple-glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3"
-            style={{
-              backgroundColor: "var(--k3-danger-soft)",
-              border: "1.5px solid var(--k3-danger)",
-            }}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
+            style={{ backgroundColor: "var(--k3-danger-soft)" }}
           >
             <div className="flex items-center gap-2.5">
-              <span
+              <AlertTriangle
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full animate-pulse shrink-0"
-                style={{ backgroundColor: "var(--k3-danger)" }}
+                className="h-4 w-4 shrink-0"
+                style={{ color: "var(--k3-danger)" }}
               />
-              <span className="text-sm font-bold" style={{ color: "var(--k3-danger)" }}>
+              <span className="type-subhead font-bold" style={{ color: "var(--k3-danger)" }}>
                 Stop Work aktif ({events.length})
               </span>
-              <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+              <span className="type-footnote font-medium apple-tabular" style={{ color: "var(--text-secondary)" }}>
                 {activeCount} aktif · {clearedCount} menunggu validasi
               </span>
             </div>
@@ -266,36 +263,14 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           <div
             role="region"
             aria-label="Banner Stop Work aktif"
-            className="apple-glass rounded-3xl p-4 sm:p-5 space-y-4"
-            style={{
-              backgroundColor: "var(--k3-danger-soft)",
-              border: "1.5px solid var(--k3-danger)",
-            }}
+            className="rounded-xl p-4 sm:p-5 space-y-4"
+            style={{ backgroundColor: "var(--k3-danger-soft)" }}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                    style={{
-                      backgroundColor: "var(--k3-danger)",
-                      color: "var(--text-on-tint)",
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 rounded-full bg-white animate-pulse"
-                    />
-                    <span>SIAGA K3</span>
-                  </span>
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      color: "var(--text-secondary)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <CriticalBadge>Siaga K3</CriticalBadge>
+                  <span className="type-footnote" style={{ color: "var(--text-secondary)" }}>
                     Pembaruan otomatis 2,5 dtk
                   </span>
                 </div>
@@ -303,16 +278,17 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
                   <AlertTriangle
                     aria-hidden="true"
                     className="h-5 w-5 shrink-0"
+                    strokeWidth={2.4}
                     style={{ color: "var(--k3-danger)" }}
                   />
                   <h2
-                    className="apple-display text-xl font-bold sm:text-2xl"
+                    className="type-title-2"
                     style={{ color: "var(--k3-danger)" }}
                   >
                     Stop Work aktif ({events.length})
                   </h2>
                 </div>
-                <p className="text-xs sm:text-sm" style={{ color: "var(--text-primary)" }}>
+                <p className="type-subhead apple-tabular" style={{ color: "var(--text-primary)" }}>
                   {activeCount} aktif menghentikan pekerjaan · {clearedCount} menunggu validasi
                   HSSE (+25 tervalidasi / 0 tidak tervalidasi).
                 </p>
@@ -338,30 +314,22 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
                 return (
                   <div
                     key={event.id}
-                    className="rounded-2xl p-4 space-y-3"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
+                    className="rounded-xl p-4 space-y-3"
+                    style={{ backgroundColor: "var(--bg-surface)" }}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <span
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                            style={{
-                              backgroundColor: isActive
-                                ? "var(--k3-danger-soft)"
-                                : "var(--k3-warn-soft)",
-                              color: isActive ? "var(--k3-danger)" : "var(--k3-warn)",
-                            }}
+                            className="type-footnote font-bold"
+                            style={{ color: isActive ? "var(--k3-danger)" : "var(--k3-warn)" }}
                           >
                             {isActive
                               ? "Aktif · Operasi Dihentikan"
                               : "Aman · Menunggu Validasi"}
                           </span>
                           <span
-                            className="inline-flex items-center gap-1 text-xs font-semibold"
+                            className="inline-flex items-center gap-1 type-footnote font-semibold"
                             style={{ color: "var(--text-primary)" }}
                           >
                             <MapPin
@@ -375,10 +343,10 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
                             </span>
                           </span>
                         </div>
-                        <h3 className="apple-display text-base font-bold sm:text-lg">
+                        <h3 className="type-headline">
                           {HAZARD_LABELS[event.hazardType]}
                         </h3>
-                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                        <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
                           Pelapor: <strong>{event.reporterName}</strong>
                           {event.reporterMyhsseId ? ` (${event.reporterMyhsseId})` : ""} ·{" "}
                           {event.gpsDetected ? "GPS terdeteksi" : "Zona manual"} · Pukul{" "}
@@ -444,20 +412,14 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
                           )}
                         </div>
                       ) : (
-                        <span
-                          className="rounded-xl px-3 py-1.5 text-xs font-semibold"
-                          style={{
-                            backgroundColor: "var(--bg-surface-secondary)",
-                            color: "var(--text-secondary)",
-                          }}
-                        >
+                        <span className="type-footnote font-semibold" style={{ color: "var(--text-secondary)" }}>
                           Menunggu tindakan Tim HSSE
                         </span>
                       )}
                     </div>
 
                     {isHsse && !isActive ? (
-                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                      <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
                         Pilihan <strong>0 Tidak tervalidasi</strong> tidak memberi sanksi apa pun
                         kepada pelapor.
                       </p>
@@ -473,21 +435,20 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
       {feedback ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium"
+          className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 type-subhead font-medium"
           style={{
             backgroundColor:
-              feedback.tone === "safe"
-                ? "var(--k3-safe-soft)"
-                : feedback.tone === "warn"
-                  ? "var(--k3-warn-soft)"
-                  : "var(--k3-danger-soft)",
+              feedback.tone === "warn"
+                ? "var(--k3-warn-soft)"
+                : feedback.tone === "danger"
+                  ? "var(--k3-danger-soft)"
+                  : "var(--bg-surface)",
             color:
               feedback.tone === "safe"
                 ? "var(--k3-safe)"
                 : feedback.tone === "warn"
                   ? "var(--k3-warn)"
                   : "var(--k3-danger)",
-            border: "1px solid var(--border-subtle)",
           }}
         >
           <div className="flex items-center gap-2">

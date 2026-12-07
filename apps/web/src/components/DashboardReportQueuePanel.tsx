@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Clock,
   Eye,
+  ImageOff,
   Layers,
   MapPin,
   RefreshCw,
@@ -17,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
-import { AppleButton, GlassCard } from "../ui/primitives";
+import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox } from "../ui/primitives";
 
 const REPORT_QUEUE_POLL_MS = 2500;
 export const REPORT_QUEUE_QUERY_KEY = ["reports", "queue"] as const;
@@ -115,11 +116,11 @@ const CATEGORY_LABELS: Record<ReportCategory, string> = {
 
 const DECISION_META: Record<
   ReportDecision,
-  { label: string; fgVar: string; bgVar: string }
+  { label: string; fgVar: string }
 > = {
-  valid: { label: "Valid", fgVar: "var(--k3-safe)", bgVar: "var(--k3-safe-soft)" },
-  invalid: { label: "Tidak valid", fgVar: "var(--k3-warn)", bgVar: "var(--k3-warn-soft)" },
-  fake: { label: "Laporan palsu", fgVar: "var(--k3-danger)", bgVar: "var(--k3-danger-soft)" },
+  valid: { label: "Valid", fgVar: "var(--k3-safe)" },
+  invalid: { label: "Tidak valid", fgVar: "var(--k3-warn)" },
+  fake: { label: "Laporan palsu", fgVar: "var(--k3-danger)" },
 };
 
 const SANCTION_LABELS: Record<SanctionSeverity, string> = {
@@ -127,9 +128,6 @@ const SANCTION_LABELS: Record<SanctionSeverity, string> = {
   medium: "Sedang (medium · −25)",
   heavy: "Berat (heavy · −50)",
 };
-
-const FIELD_CLASS =
-  "mt-1 block min-h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--tint-primary)]";
 
 function formatIncidentTime(iso: string): string {
   try {
@@ -157,6 +155,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
   const [drafts, setDrafts] = useState<Record<string, GroupDraft>>({});
   const [feedback, setFeedback] = useState<PanelFeedback | null>(null);
   const [photoModal, setPhotoModal] = useState<PhotoModalState | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   const queueQuery = useQuery({
@@ -288,55 +287,26 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
       <GlassCard padding="lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--tint-primary-soft)",
-                  color: "var(--tint-primary)",
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full animate-pulse"
-                  style={{ backgroundColor: "var(--tint-primary)" }}
-                />
-                <span>Pembaruan otomatis 2,5 dtk</span>
+            <p className="inline-flex items-center gap-1.5 type-footnote" style={{ color: "var(--text-secondary)" }}>
+              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Diperbarui tiap 2,5 dtk · </span>
+              <span style={{ color: pendingGroups.length > 0 ? "var(--k3-warn)" : "var(--text-secondary)" }}>
+                Penggabungan otomatis 60 menit
               </span>
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                style={{
-                  backgroundColor:
-                    pendingGroups.length > 0 ? "var(--k3-warn-soft)" : "var(--k3-safe-soft)",
-                  color: pendingGroups.length > 0 ? "var(--k3-warn)" : "var(--k3-safe)",
-                }}
-              >
-                <Layers className="h-3 w-3" />
-                <span>Penggabungan otomatis 60 menit</span>
-              </span>
-            </div>
-            <h2 className="apple-display text-2xl font-bold">Antrean validasi laporan</h2>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            </p>
+            <h2 className="type-title-1">Antrean validasi laporan</h2>
+            <p className="type-subhead" style={{ color: "var(--text-secondary)" }}>
               Tinjau laporan Tegur / lapor &amp; near miss dari lapangan. Foto bukti diambil saat
               dibuka agar pembaruan antrean tetap ringan.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div
-              className="rounded-2xl px-4 py-2 text-right"
-              style={{
-                backgroundColor: "var(--bg-surface-secondary)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            >
-              <p
-                className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                Menunggu Validasi
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="type-footnote" style={{ color: "var(--text-secondary)" }}>
+                Menunggu validasi
               </p>
-              <p className="apple-display apple-tabular text-2xl font-bold">
+              <p className="type-large-title apple-tabular">
                 {pendingGroups.length}
               </p>
             </div>
@@ -363,21 +333,20 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
       {feedback ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium"
+          className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 type-subhead font-medium"
           style={{
             backgroundColor:
-              feedback.tone === "safe"
-                ? "var(--k3-safe-soft)"
-                : feedback.tone === "warn"
-                  ? "var(--k3-warn-soft)"
-                  : "var(--k3-danger-soft)",
+              feedback.tone === "warn"
+                ? "var(--k3-warn-soft)"
+                : feedback.tone === "danger"
+                  ? "var(--k3-danger-soft)"
+                  : "var(--bg-surface)",
             color:
               feedback.tone === "safe"
                 ? "var(--k3-safe)"
                 : feedback.tone === "warn"
                   ? "var(--k3-warn)"
                   : "var(--k3-danger)",
-            border: "1px solid var(--border-subtle)",
           }}
         >
           <div className="flex items-center gap-2">
@@ -434,17 +403,17 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
           <div
             className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl"
             style={{
-              backgroundColor: "var(--k3-safe-soft)",
+              backgroundColor: "var(--fill)",
               color: "var(--k3-safe)",
             }}
           >
             <ClipboardList className="h-6 w-6" />
           </div>
-          <h3 className="apple-display text-lg font-bold">
+          <h3 className="type-title-3">
             Tidak ada laporan menunggu validasi
           </h3>
           <p
-            className="mx-auto max-w-md text-sm"
+            className="mx-auto max-w-md type-subhead"
             style={{ color: "var(--text-secondary)" }}
           >
             Laporan baru dari pekerja akan muncul otomatis di sini dalam 2,5 detik dan digabung
@@ -463,23 +432,17 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
               <GlassCard key={group.mergedGroupId} padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <span
-                        className="rounded-lg px-2.5 py-0.5 text-xs font-bold"
-                        style={{
-                          backgroundColor: "var(--k3-warn-soft)",
-                          color: "var(--k3-warn)",
-                        }}
+                        className="type-footnote font-semibold"
+                        style={{ color: "var(--k3-warn)" }}
                       >
                         {CATEGORY_LABELS[group.category]}
                       </span>
                       {group.groupCount > 1 ? (
                         <span
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 text-xs font-bold"
-                          style={{
-                            backgroundColor: "var(--tint-primary-soft)",
-                            color: "var(--tint-primary)",
-                          }}
+                          className="inline-flex items-center gap-1 type-footnote font-semibold"
+                          style={{ color: "var(--tint-primary)" }}
                         >
                           <Layers className="h-3 w-3" />
                           <span>{group.groupCount}x laporan digabung</span>
@@ -487,13 +450,10 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                       ) : null}
                       {hasLateShift ? (
                         <span
-                          className="rounded-lg px-2 py-0.5 text-xs font-semibold"
-                          style={{
-                            backgroundColor: "var(--bg-surface-secondary)",
-                            color: "var(--text-secondary)",
-                          }}
+                          className="type-footnote font-medium"
+                          style={{ color: "var(--text-secondary)" }}
                         >
-                          Lewat 1 shift (50%)
+                          · Lewat 1 shift (50%)
                         </span>
                       ) : null}
                     </div>
@@ -551,15 +511,12 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
 
                 {group.groupCount > 1 ? (
                   <div
-                    className="rounded-2xl p-3 space-y-2"
-                    style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
+                    className="rounded-xl p-3 space-y-2"
+                    style={{ backgroundColor: "var(--fill)" }}
                   >
                     <p
-                      className="text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: "var(--text-tertiary)" }}
+                      className="type-footnote font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
                     >
                       Rincian {group.groupCount} laporan tergabung
                     </p>
@@ -645,8 +602,8 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                 ) : null}
 
                 <div
-                  className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t"
-                  style={{ borderColor: "var(--border-subtle)" }}
+                  className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t-[0.5px]"
+                  style={{ borderColor: "var(--separator)" }}
                 >
                   <AppleButton
                     variant="danger"
@@ -745,21 +702,15 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                 return (
                   <div
                     key={group.mergedGroupId}
-                    className="rounded-2xl p-3 space-y-1.5"
-                    style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
+                    className="rounded-xl p-3 space-y-1.5"
+                    style={{ backgroundColor: "var(--fill)" }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 type-footnote">
                         {decisionMeta ? (
                           <span
-                            className="rounded-full px-2.5 py-0.5 font-bold"
-                            style={{
-                              backgroundColor: decisionMeta.bgVar,
-                              color: decisionMeta.fgVar,
-                            }}
+                            className="font-semibold"
+                            style={{ color: decisionMeta.fgVar }}
                           >
                             {decisionMeta.label}
                           </span>
@@ -774,13 +725,10 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                         ) : null}
                         {group.sanctionSeverity ? (
                           <span
-                            className="rounded-lg px-2 py-0.5 font-semibold"
-                            style={{
-                              backgroundColor: "var(--k3-danger-soft)",
-                              color: "var(--k3-danger)",
-                            }}
+                            className="font-semibold"
+                            style={{ color: "var(--k3-danger)" }}
                           >
-                            Sanksi: {group.sanctionSeverity}
+                            · Sanksi: {group.sanctionSeverity}
                           </span>
                         ) : null}
                       </div>
@@ -816,26 +764,23 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay
-            className="fixed inset-0 z-50 backdrop-blur-xs"
-            style={{ backgroundColor: "rgba(15, 23, 42, 0.55)" }}
-          />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
           <Dialog.Content
-            className="apple-glass fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl p-5 sm:p-6 outline-none"
-            style={{ backgroundColor: "var(--bg-surface)" }}
+            className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl p-5 sm:p-6 outline-none"
+            style={{ backgroundColor: "var(--bg-elevated)" }}
           >
             {photoModal ? (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <Dialog.Title
-                      className="apple-display text-lg font-bold sm:text-xl"
+                      className="type-title-3"
                       style={{ color: "var(--text-primary)" }}
                     >
                       Foto Bukti Laporan · {photoModal.group.zoneName}
                     </Dialog.Title>
                     <Dialog.Description
-                      className="mt-0.5 text-xs sm:text-sm"
+                      className="mt-0.5 type-footnote sm:type-subhead"
                       style={{ color: "var(--text-secondary)" }}
                     >
                       {CATEGORY_LABELS[photoModal.group.category]} ·{" "}
@@ -850,7 +795,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                       aria-label="Tutup modal foto laporan"
                       className="apple-pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full cursor-pointer"
                       style={{
-                        backgroundColor: "var(--bg-surface-secondary)",
+                        backgroundColor: "var(--fill)",
                         color: "var(--text-secondary)",
                       }}
                     >
@@ -884,19 +829,19 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
 
                 {photoQuery.isLoading ? (
                   <div
-                    className="flex items-center justify-center gap-2 rounded-2xl py-12 text-sm"
+                    className="flex items-center justify-center gap-2 rounded-xl py-12 type-subhead"
                     style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
+                      backgroundColor: "var(--fill)",
                       color: "var(--text-secondary)",
                     }}
                   >
-                    <Camera className="h-4 w-4 animate-pulse" />
+                    <Camera className="h-4 w-4" />
                     <span>Mengambil foto bukti terkompresi dari server...</span>
                   </div>
                 ) : photoQuery.isError ? (
                   <div
                     role="alert"
-                    className="rounded-2xl p-4 text-sm space-y-2"
+                    className="rounded-xl p-4 type-subhead space-y-2"
                     style={{
                       backgroundColor: "var(--k3-danger-soft)",
                       color: "var(--k3-danger)",
@@ -917,29 +862,26 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                     </AppleButton>
                   </div>
                 ) : photoQuery.data?.photoRef ? (
-                  <div
-                    className="rounded-2xl p-3 space-y-2"
-                    style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="block w-full aspect-[4/3] overflow-hidden rounded-xl bg-black cursor-zoom-in"
+                    aria-label="Perbesar foto bukti laporan"
                   >
                     <img
                       src={photoQuery.data.photoRef}
                       alt={`Foto bukti ${CATEGORY_LABELS[photoModal.group.category]} di ${photoModal.group.zoneName}`}
-                      className="max-h-80 w-full rounded-xl object-contain"
-                      style={{ backgroundColor: "var(--bg-canvas)" }}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-contain"
                     />
-                  </div>
+                  </button>
                 ) : (
-                  <div
-                    className="flex h-48 items-center justify-center rounded-2xl text-sm"
-                    style={{
-                      backgroundColor: "var(--bg-surface-secondary)",
-                      color: "var(--text-tertiary)",
-                    }}
-                  >
-                    Foto bukti tidak tersedia pada laporan ini.
+                  <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-xl bg-[var(--fill)]">
+                    <ImageOff aria-hidden="true" className="h-6 w-6 text-[var(--text-tertiary)]" />
+                    <span className="type-footnote text-[var(--text-secondary)]">
+                      Foto tidak tersedia
+                    </span>
                   </div>
                 )}
               </div>
@@ -947,6 +889,14 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+
+      <PhotoLightbox
+        open={lightboxOpen}
+        onOpenChange={setLightboxOpen}
+        src={photoQuery.data?.photoRef}
+        alt={photoModal ? `Foto bukti ${CATEGORY_LABELS[photoModal.group.category]} di ${photoModal.group.zoneName}` : "Foto bukti"}
+        caption={photoModal ? `${CATEGORY_LABELS[photoModal.group.category]} · ${photoModal.group.zoneName}` : undefined}
+      />
     </section>
   );
 }

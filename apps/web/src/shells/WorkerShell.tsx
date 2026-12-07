@@ -15,7 +15,7 @@ import { IS_DEMO_SIM_ENABLED, useCurrentUser, useLogout, useSimState, useZones, 
 import { useOfflineQueueSync } from "../lib/offlineQueue";
 import { MotionLockOverlay } from "../components/MotionLockOverlay";
 import { SimulatorSheet } from "../components/SimulatorSheet";
-import { AppleButton, StatusPill, ThemeToggle } from "../ui/primitives";
+import { AppleButton, StatusLabel, ThemeToggle } from "../ui/primitives";
 
 const BLOCKED_PATH = "/worker/blocked";
 const STOP_WORK_PATH = "/worker/stop-work";
@@ -24,7 +24,7 @@ export interface WorkerTabItem {
   id: "beranda" | "info-k3" | "lapor" | "peringkat" | "stop-work";
   label: string;
   to: string;
-  icon: ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   requiresActiveAccess?: boolean;
 }
 
@@ -106,7 +106,7 @@ export function WorkerShell({
   const headsetBanner = showHeadsetWarning && (
     <div
       role="alert"
-      className="flex items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--k3-danger-soft)] px-3 py-2.5 text-sm font-bold text-[var(--k3-danger)]"
+      className="flex items-center justify-center gap-2 rounded-xl bg-[var(--k3-danger-soft)] px-4 py-3 type-subhead font-semibold text-[var(--k3-danger)]"
     >
       <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
       Lepas headset sekarang
@@ -120,33 +120,24 @@ export function WorkerShell({
     >
       <header
         inert={motionLocked}
-        className="apple-chrome sticky top-0 z-30 border-b"
-        style={{ borderColor: "var(--border-subtle)" }}
+        className="apple-chrome sticky top-0 z-30 border-b-[0.5px]"
+        style={{ borderColor: "var(--separator)" }}
       >
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-2 px-4">
-          <div className="flex items-center gap-2 min-w-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="Logo SAPA"
-              className="h-8 w-8 shrink-0 rounded-xl object-cover"
-            />
-            <div className="min-w-0">
-              <span className="apple-display block text-base font-bold leading-none">
-                {APP_NAME}
+          <div className="min-w-0">
+            <span className="type-headline block leading-none">{APP_NAME}</span>
+            {activeUser ? (
+              <span
+                className="type-caption block truncate mt-0.5"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                {activeUser.name}
               </span>
-              {activeUser ? (
-                <span
-                  className="block truncate text-[0.6875rem] leading-tight mt-0.5"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {activeUser.name}
-                </span>
-              ) : null}
-            </div>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <StatusPill status={accessStatus} size="sm" />
+            <StatusLabel status={accessStatus} compact />
             <ThemeToggle />
             {IS_DEMO_SIM_ENABLED ? (
               <button
@@ -154,15 +145,13 @@ export function WorkerShell({
                 onClick={() => setSimOpen(true)}
                 aria-label="Buka simulator demo"
                 title="Simulator Demo"
-                className="apple-pressable inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold cursor-pointer"
+                className="apple-pressable inline-flex h-9 w-9 items-center justify-center rounded-full cursor-pointer"
                 style={{
-                  backgroundColor: "var(--tint-primary-soft)",
+                  backgroundColor: "var(--fill)",
                   color: "var(--tint-primary)",
-                  border: "1px solid var(--border-subtle)",
                 }}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sim</span>
+                <SlidersHorizontal className="h-4 w-4" />
               </button>
             ) : null}
           </div>
@@ -172,14 +161,14 @@ export function WorkerShell({
       <main inert={motionLocked} className="mx-auto w-full max-w-lg flex-1 px-4 pt-4 pb-28">
         {!motionLocked && showHeadsetWarning && <div className="mb-3">{headsetBanner}</div>}
         {isBlocked && logout.isError && (
-          <p role="alert" className="mb-3 text-sm text-[var(--k3-danger)]">
+          <p role="alert" className="mb-3 type-subhead text-[var(--k3-danger)]">
             Gagal keluar. Periksa koneksi dan coba lagi.
           </p>
         )}
         {(!isOnline || pendingCount > 0) && (
-          <div role="status" className="mb-3 mt-1 flex">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--k3-warn-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--k3-warn)]">
-              {!isOnline && <WifiOff aria-hidden="true" className="h-3.5 w-3.5" />}
+          <div role="status" className="mb-3 mt-1 flex items-center gap-1.5 type-footnote font-semibold text-[var(--k3-warn)]">
+            {!isOnline && <WifiOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+            <span>
               {!isOnline && "Offline"}
               {!isOnline && pendingCount > 0 && " · "}
               {pendingCount > 0 && `${pendingCount} dalam antrean`}
@@ -195,17 +184,18 @@ export function WorkerShell({
           className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-md px-4"
         >
           <div
-            className="apple-glass flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium"
-            style={{ color: "var(--k3-warn)" }}
+            className="apple-material flex items-center justify-between gap-2 rounded-2xl px-4 py-3 type-footnote"
+            style={{ color: "var(--text-primary)" }}
           >
             <span className="flex items-center gap-2">
-              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--k3-warn)" }} />
               <span>{lockedNotice}</span>
             </span>
             <button
               type="button"
               onClick={() => setLockedNotice(null)}
-              className="text-xs font-bold underline cursor-pointer"
+              className="type-footnote font-semibold cursor-pointer"
+              style={{ color: "var(--tint-primary)" }}
             >
               Tutup
             </button>
@@ -216,18 +206,18 @@ export function WorkerShell({
       <nav
         inert={motionLocked}
         aria-label="Navigasi Pekerja SAPA"
-        className="apple-chrome fixed inset-x-0 bottom-0 z-30 border-t"
+        className="apple-chrome fixed inset-x-0 bottom-0 z-30 border-t-[0.5px]"
         style={{
-          borderColor: "var(--border-subtle)",
+          borderColor: "var(--separator)",
           paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
         }}
       >
         {isBlocked ? (
           <div className="mx-auto grid max-w-lg grid-cols-3 items-center gap-1 px-2 pt-1.5 text-center">
-            <NavLink to={BLOCKED_PATH} end className="apple-pressable rounded-xl px-1 py-3 text-sm font-semibold text-[var(--tint-primary)]">
+            <NavLink to={BLOCKED_PATH} end className="apple-pressable rounded-xl px-1 py-3 type-subhead font-semibold text-[var(--tint-primary)]">
               Blokir &amp; banding
             </NavLink>
-            <NavLink to={STOP_WORK_PATH} end className="apple-pressable rounded-xl px-1 py-3 text-sm font-semibold text-[var(--k3-danger)]">
+            <NavLink to={STOP_WORK_PATH} end className="apple-pressable rounded-xl px-1 py-3 type-subhead font-semibold text-[var(--k3-danger)]">
               Stop Work
             </NavLink>
             <AppleButton
@@ -256,11 +246,11 @@ export function WorkerShell({
                   aria-disabled="true"
                   title={reason}
                   onClick={() => setLockedNotice(reason)}
-                  className="relative flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-1 text-[0.6875rem] font-medium opacity-45 cursor-not-allowed"
+                  className="relative flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-1 text-[0.625rem] font-medium opacity-45 cursor-not-allowed"
                   style={{ color: "var(--text-tertiary)" }}
                 >
                   <span className="relative">
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-6 w-6" strokeWidth={1.8} />
                     <Lock
                       aria-hidden="true"
                       className="absolute -right-1.5 -top-1 h-3 w-3 rounded-full p-0.5"
@@ -280,19 +270,18 @@ export function WorkerShell({
                 key={tab.id}
                 to={tab.to}
                 end={tab.id === "beranda"}
-                className={({ isActive }) =>
-                  [
-                    "apple-pressable flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-1 text-[0.6875rem] font-semibold transition-colors",
-                    isActive ? "" : "opacity-80",
-                  ].join(" ")
-                }
+                className="apple-pressable flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-1 text-[0.625rem] font-medium transition-colors"
                 style={({ isActive }) => ({
-                  color: isActive ? "var(--tint-primary)" : "var(--text-secondary)",
-                  backgroundColor: isActive ? "var(--tint-primary-soft)" : "transparent",
+                  color: isActive ? "var(--tint-primary)" : "var(--text-tertiary)",
+                  backgroundColor: "transparent",
                 })}
               >
-                <Icon className="h-5 w-5" />
-                <span className="truncate max-w-full">{tab.label}</span>
+                {({ isActive }) => (
+                  <>
+                    <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 1.8} />
+                    <span className="truncate max-w-full">{tab.label}</span>
+                  </>
+                )}
               </NavLink>
             );
           })}

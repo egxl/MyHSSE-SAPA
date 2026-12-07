@@ -5,7 +5,7 @@ import { Clock, ShieldAlert } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { CameraCapture } from "../components/CameraCapture";
 import { ApiError, apiFetch, useCurrentUser, useMySanctions, useSubmitAppeal, useZones, type MySanction, type SanctionAppeal } from "../lib/api";
-import { AppleButton, GlassCard, StatusPill } from "../ui/primitives";
+import { AppleButton, GlassCard, StatusLabel } from "../ui/primitives";
 import { formatK3Time, reportCategoryLabel } from "./InfoK3Page";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -16,7 +16,8 @@ const levelLabel: Record<SanctionLevel, string> = {
   "3_temp_block": "Blokir sementara",
 };
 const severityLabel: Record<SanctionSeverity, string> = { light: "ringan", medium: "sedang", heavy: "berat" };
-const fieldClass = "block w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
+const textareaClass =
+  "block w-full rounded-[10px] bg-[var(--fill)] px-3 py-2.5 type-body font-normal text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
 
 function filingDeadline({ report, blockedUntil, blockDays }: MySanction) {
   const issuedAt = report.validatedAt ? Date.parse(report.validatedAt) : NaN;
@@ -35,12 +36,12 @@ function Countdown({ deadline, now, label }: { deadline: number; now: number; la
   const iso = new Date(deadline).toISOString();
 
   return (
-    <div className="rounded-xl bg-[var(--k3-warn-soft)] px-3 py-2">
-      <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-[var(--k3-warn)]">
+    <div className="rounded-xl bg-[var(--k3-warn-soft)] px-3.5 py-2.5">
+      <p className="flex flex-wrap items-center gap-x-2 type-subhead font-semibold text-[var(--k3-warn)]">
         <Clock aria-hidden="true" className="h-4 w-4" /> {label}
-        <span role="timer" className="tabular-nums">{formatted}</span>
+        <span role="timer" className="apple-tabular">{formatted}</span>
       </p>
-      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+      <p className="mt-1 type-footnote text-[var(--text-secondary)]">
         Tenggat <time dateTime={iso}>{formatK3Time(iso)}</time>
       </p>
     </div>
@@ -88,22 +89,22 @@ function AppealForm({ sanctionId, deadline, now }: { sanctionId: string; deadlin
     setPhotoError(false);
   }
 
-  if (submit.data) return <p role="status" className="text-sm font-semibold text-[var(--k3-safe)]">Banding berhasil diajukan.</p>;
+  if (submit.data) return <p role="status" className="type-subhead font-semibold text-[var(--k3-safe)]">Banding berhasil diajukan.</p>;
   const expired = deadline !== null && now >= deadline;
   if (expired && !submit.isPending) {
-    return <p className="text-sm font-semibold text-[var(--k3-warn)]">Batas pengajuan banding 3×24 jam telah lewat.</p>;
+    return <p className="type-subhead font-semibold text-[var(--k3-warn)]">Batas pengajuan banding 3×24 jam telah lewat.</p>;
   }
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit}>
       <fieldset disabled={submit.isPending} className="space-y-3">
-        <label className="block space-y-1 text-sm font-semibold">
+        <label className="block space-y-1 type-subhead font-semibold">
           Alasan banding
-          <textarea required value={reason} onChange={(event) => setReason(event.target.value)} rows={3} className={fieldClass} />
+          <textarea required value={reason} onChange={(event) => setReason(event.target.value)} rows={3} className={textareaClass} />
         </label>
-        <label className="block space-y-1 text-sm font-semibold">
+        <label className="block space-y-1 type-subhead font-semibold">
           Catatan saksi (opsional)
-          <textarea value={witnessNote} onChange={(event) => setWitnessNote(event.target.value)} rows={2} className={fieldClass} />
+          <textarea value={witnessNote} onChange={(event) => setWitnessNote(event.target.value)} rows={2} className={textareaClass} />
         </label>
         {showCamera ? (
           <div className="space-y-2">
@@ -120,19 +121,19 @@ function AppealForm({ sanctionId, deadline, now }: { sanctionId: string; deadlin
               }}
               onClear={() => setPhoto(null)}
             />
-            {photoError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Foto belum memenuhi batas 50 KB. Ambil ulang atau hapus foto.</p>}
+            {photoError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">Foto belum memenuhi batas 50 KB. Ambil ulang atau hapus foto.</p>}
             <AppleButton variant="ghost" size="sm" onClick={removePhoto}>{photo ? "Hapus foto" : "Tutup kamera"}</AppleButton>
           </div>
         ) : (
           <AppleButton variant="secondary" size="sm" onClick={() => setShowCamera(true)}>Lampirkan foto (opsional)</AppleButton>
         )}
       </fieldset>
-      <p className="text-xs text-[var(--text-secondary)]">
+      <p className="type-footnote text-[var(--text-secondary)]">
         HSSE meninjau banding dalam 3×24 jam. Jika tenggat terlewati, banding diteruskan ke Safety Committee CSMS.
       </p>
-      {submit.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">{appealError(submit.error)}</p>}
-      {submit.isPaused && <p role="status" className="text-sm text-[var(--text-secondary)]">Menunggu koneksi untuk mengirim banding…</p>}
-      <AppleButton type="submit" fullWidth loading={submit.isPending} disabled={!reason.trim() || photoError || expired}>
+      {submit.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">{appealError(submit.error)}</p>}
+      {submit.isPaused && <p role="status" className="type-subhead text-[var(--text-secondary)]">Menunggu koneksi untuk mengirim banding…</p>}
+      <AppleButton type="submit" size="lg" fullWidth loading={submit.isPending} disabled={!reason.trim() || photoError || expired}>
         Ajukan banding
       </AppleButton>
     </form>
@@ -148,15 +149,15 @@ function SanctionCard({ sanction, now, zoneName }: { sanction: MySanction; now: 
   return (
     <GlassCard className="space-y-3">
       <div>
-        <h2 className="text-lg font-bold">{levelLabel[sanction.level]} · Pelanggaran {severityLabel[sanction.severity]}</h2>
-        <p className="text-sm text-[var(--text-secondary)]">
+        <h2 className="type-title-3">{levelLabel[sanction.level]} · Pelanggaran {severityLabel[sanction.severity]}</h2>
+        <p className="type-subhead text-[var(--text-secondary)]">
           {reportCategoryLabel(report.category)}{zoneName && ` · ${zoneName}`}
           {" · "}<time dateTime={report.incidentTime}>{formatK3Time(report.incidentTime)}</time>
         </p>
       </div>
-      <p className="break-words text-sm">{report.description}</p>
+      <p className="break-words type-subhead">{report.description}</p>
       {sanction.blockDays !== null && (sanction.status === "active" || sanction.status === "appealed") && (
-        <p className="text-sm">
+        <p className="type-subhead apple-tabular">
           Durasi blokir {sanction.blockDays} hari{sanction.blockedUntil && (
             <> · hingga <time dateTime={sanction.blockedUntil}>{formatK3Time(sanction.blockedUntil)}</time></>
           )}
@@ -165,11 +166,11 @@ function SanctionCard({ sanction, now, zoneName }: { sanction: MySanction; now: 
 
       {appeal ? (
         <>
-          <p className="text-sm font-semibold" role="status">{appealStatus(appeal)}</p>
+          <p className="type-subhead font-semibold" role="status">{appealStatus(appeal)}</p>
           {reviewPending && Number.isFinite(reviewDeadline) && (
             <Countdown deadline={reviewDeadline} now={now} label="Peninjauan banding (3×24 jam)" />
           )}
-          {appeal.decidedAt && <p className="text-xs text-[var(--text-secondary)]">
+          {appeal.decidedAt && <p className="type-footnote text-[var(--text-secondary)]">
             Diputuskan <time dateTime={appeal.decidedAt}>{formatK3Time(appeal.decidedAt)}</time>
           </p>}
         </>
@@ -200,19 +201,27 @@ function CoachingModules() {
   return (
     <section id="modul-pembinaan" tabIndex={-1} className="scroll-mt-18">
       <GlassCard className="space-y-3">
-        <h2 className="text-lg font-bold">Modul pembinaan</h2>
-        {modules.isPending && <p role="status" className="text-sm">Memuat modul pembinaan…</p>}
+        <h2 className="type-title-3">Modul pembinaan</h2>
+        {modules.isPending && <p role="status" className="type-subhead">Memuat modul pembinaan…</p>}
         {modules.isError && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 type-subhead">
             <p role="alert">Modul pembinaan gagal dimuat.</p>
             <AppleButton size="sm" variant="secondary" onClick={() => void modules.refetch()}>Coba lagi</AppleButton>
           </div>
         )}
-        {modules.data?.length === 0 && <p className="text-sm text-[var(--text-secondary)]">Belum ada modul pembinaan aktif.</p>}
+        {modules.data?.length === 0 && <p className="type-subhead text-[var(--text-secondary)]">Belum ada modul pembinaan aktif.</p>}
         {modules.data?.map((module) => (
-          <details key={module.id} className="space-y-3 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
+          <details key={module.id} className="space-y-3 rounded-xl bg-[var(--fill)] p-3 type-subhead">
             <summary className="cursor-pointer font-semibold">{module.title}</summary>
-            {module.videoUrl && <video controls preload="none" src={module.videoUrl} aria-label={module.title} className="w-full rounded-lg" />}
+            {module.videoUrl && (
+              <video
+                controls
+                preload="metadata"
+                src={module.videoUrl.includes("#") ? module.videoUrl : `${module.videoUrl}#t=0.1`}
+                aria-label={module.title}
+                className="aspect-video w-full rounded-xl bg-black object-contain"
+              />
+            )}
             <ul className="space-y-2">
               {module.quiz.map((item) => (
                 <li key={item.id}>
@@ -253,25 +262,25 @@ export function BlockedAppealPage() {
   }, [showCoaching]);
 
   return (
-    <div className="space-y-4">
-      <h1 className="apple-display text-2xl font-bold">Blokir &amp; banding</h1>
+    <div className="space-y-5">
+      <h1 className="type-large-title">Blokir &amp; banding</h1>
       {isBlocked && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--k3-danger-soft)] p-3 text-[var(--k3-danger)]">
-          <p className="flex items-center gap-2 font-bold"><ShieldAlert aria-hidden="true" className="h-5 w-5" /> Akses diblokir sementara</p>
-          <StatusPill status="blocked" />
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--k3-danger-soft)] px-4 py-3 text-[var(--k3-danger)]">
+          <p className="flex items-center gap-2 type-subhead font-bold"><ShieldAlert aria-hidden="true" className="h-5 w-5" /> Akses diblokir sementara</p>
+          <StatusLabel status="blocked" />
         </div>
       )}
-      {isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Memuat akun…</p>}
-      {!isPending && !user && <Link to="/login" className="text-sm font-semibold text-[var(--tint-primary)] underline">Masuk untuk melihat sanksi</Link>}
-      {user && sanctions.isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Memuat sanksi…</p>}
+      {isPending && <p role="status" className="type-subhead text-[var(--text-secondary)]">Memuat akun…</p>}
+      {!isPending && !user && <Link to="/login" className="type-subhead font-semibold text-[var(--tint-primary)]">Masuk untuk melihat sanksi</Link>}
+      {user && sanctions.isPending && <p role="status" className="type-subhead text-[var(--text-secondary)]">Memuat sanksi…</p>}
       {user && sanctions.isError && (
-        <GlassCard className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <GlassCard className="flex flex-wrap items-center justify-between gap-2 type-subhead">
           <p role="alert">Sanksi gagal diperbarui.</p>
           <AppleButton size="sm" variant="secondary" loading={sanctions.isFetching} onClick={() => void sanctions.refetch()}>Coba lagi</AppleButton>
         </GlassCard>
       )}
       {shownSanctions?.length === 0 && (
-        <GlassCard className="text-sm text-[var(--text-secondary)]">
+        <GlassCard className="type-subhead text-[var(--text-secondary)]">
           {isBlocked ? "Rincian sanksi belum tersedia. Hubungi Tim HSSE untuk mengetahui status akses Anda." : "Tidak ada sanksi aktif atau banding."}
         </GlassCard>
       )}
@@ -286,13 +295,13 @@ export function BlockedAppealPage() {
       {user && (
         <Link
           to="#modul-pembinaan"
-          className="apple-pressable flex min-h-11 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-secondary)] px-4 py-2 text-center text-sm font-semibold text-[var(--tint-primary)]"
+          className="apple-pressable flex min-h-11 items-center justify-center rounded-xl bg-[var(--fill)] px-4 py-2 text-center type-subhead font-semibold text-[var(--tint-primary)]"
         >
           Ikuti modul pembinaan dulu
         </Link>
       )}
       {showCoaching && <CoachingModules />}
-      {user && !isBlocked && <Link to="/worker" className="text-sm font-semibold text-[var(--tint-primary)] underline">Kembali ke Beranda</Link>}
+      {user && !isBlocked && <Link to="/worker" className="type-subhead font-semibold text-[var(--tint-primary)]">Kembali ke Beranda</Link>}
     </div>
   );
 }
