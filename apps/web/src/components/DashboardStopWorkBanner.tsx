@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StopWorkHazardType } from "@sapa/shared";
 import {
@@ -102,6 +102,32 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
   });
 
   const events = activeQuery.data?.events ?? [];
+  const hasEvents = events.length > 0;
+  const activeIdsKey = events
+    .filter((e) => e.status === "active")
+    .map((e) => e.id)
+    .join(",");
+  const seenActiveIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!hasEvents) {
+      seenActiveIdsRef.current.clear();
+      setHidden(false);
+      return;
+    }
+    const activeIds = activeIdsKey ? activeIdsKey.split(",") : [];
+    let hasNewActive = false;
+    for (const id of activeIds) {
+      if (!seenActiveIdsRef.current.has(id)) {
+        hasNewActive = true;
+        seenActiveIdsRef.current.add(id);
+      }
+    }
+    if (hasNewActive) {
+      setHidden(false);
+    }
+  }, [hasEvents, activeIdsKey]);
+
   const activeCount = events.filter((e) => e.status === "active").length;
   const clearedCount = events.filter((e) => e.status === "cleared").length;
 

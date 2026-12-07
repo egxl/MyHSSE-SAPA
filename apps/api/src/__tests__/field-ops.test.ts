@@ -441,6 +441,82 @@ describe("Slice 2 Task 2: F3 Operating Zone API (/api/zones)", () => {
     expect(cleanExitBody.focusMissionPassed).toBe(true);
     expect(cleanExitBody.pointsAwarded).toBe(5);
   });
+
+  it("prior-shift active Stop Work (createdAt < session.activatedAt) does NOT exempt opened_in_zone on exit (0 Misi Fokus points)", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const sessionId = await activateWorkerSession(budiCookie);
+
+    const db = createD1(baseEnv.DB);
+    const sessionRow = await db
+      .select({ activatedAt: schema.inductionSessions.activatedAt })
+      .from(schema.inductionSessions)
+      .where(eq(schema.inductionSessions.id, sessionId))
+      .get();
+    expect(sessionRow?.activatedAt).toBeTruthy();
+
+    const priorShiftCreatedAt = new Date(
+      Date.parse(sessionRow!.activatedAt!) - 60 * 60 * 1000,
+    ).toISOString();
+
+    await db.insert(schema.stopWorkEvents).values({
+      id: "sw-prior-shift-01",
+      clientId: "sw-prior-shift-client-01",
+      reporterId: "user-budi",
+      zoneId: "zone-lapangan-c",
+      hazardType: "unstable_load",
+      gpsDetected: true,
+      status: "active",
+      createdAt: priorShiftCreatedAt,
+    });
+
+    const pingRes = await app.request(
+      "/api/zones/ping",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          zoneId: "zone-lapangan-c",
+          openedInOperatingZone: true,
+        }),
+      },
+      baseEnv,
+    );
+    expect(pingRes.status).toBe(200);
+    expect(
+      ((await pingRes.json()) as { focusMissionFailedReason: string | null })
+        .focusMissionFailedReason,
+    ).toBe("opened_in_zone");
+
+    const exitRes = await app.request(
+      "/api/zones/exit",
+      {
+        method: "POST",
+        headers: { Cookie: budiCookie },
+      },
+      baseEnv,
+    );
+    expect(exitRes.status).toBe(200);
+    const exitBody = (await exitRes.json()) as {
+      exited: boolean;
+      focusMissionPassed: boolean;
+      pointsAwarded: number;
+    };
+    expect(exitBody.exited).toBe(true);
+    expect(exitBody.focusMissionPassed).toBe(false);
+    expect(exitBody.pointsAwarded).toBe(0);
+
+    const focusPoints = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(
+        and(
+          eq(schema.pointLedger.userId, "user-budi"),
+          eq(schema.pointLedger.sourceType, "focus_mission"),
+          eq(schema.pointLedger.sourceId, sessionId),
+        ),
+      );
+    expect(focusPoints).toHaveLength(0);
+  });
 });
 
 describe("Slice 2 Task 3: F4 Tegur & Lapor API (/api/reports)", () => {
@@ -886,6 +962,102 @@ describe("Slice 2 Task 3: F4 Tegur & Lapor API (/api/reports)", () => {
       .where(eq(schema.pointLedger.sourceType, "report"));
     expect(ledgerRowsAfter).toHaveLength(2);
   });
+
+  it("POST /api/reports rejects non-image photoDataUrl with 400 INVALID_PHOTO_FORMAT and rejects cross-user clientId reuse with 409 CLIENT_ID_CONFLICT", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const jokoCookie = await loginAs("MH-27-04812");
+
+    const badPhotoRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "client-bad-photo-01",
+          zoneId: "zone-dermaga-a",
+          category: "ppe_incomplete",
+          incidentTime: "2026-12-07T08:00:00.000Z",
+          description: "Foto URL eksternal tidak valid",
+          photoDataUrl: "https://evil.example/pixel.png",
+        }),
+      },
+      baseEnv,
+    );
+    expect(badPhotoRes.status).toBe(400);
+    const badPhotoBody = (await badPhotoRes.json()) as { error: string; message?: string };
+    expect(badPhotoBody.error).toBe("INVALID_PHOTO_FORMAT");
+    expect(badPhotoBody.message).toBeTruthy();
+
+    const createRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "client-shared-collision-01",
+          zoneId: "zone-dermaga-a",
+          category: "ppe_incomplete",
+          incidentTime: "2026-12-07T08:10:00.000Z",
+          description: "Laporan milik Budi",
+        }),
+      },
+      baseEnv,
+    );
+    expect(createRes.status).toBe(201);
+
+    const conflictRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({
+          clientId: "client-shared-collision-01",
+          zoneId: "zone-dermaga-a",
+          category: "ppe_incomplete",
+          incidentTime: "2026-12-07T08:11:00.000Z",
+          description: "Joko mencoba memakai ulang clientId milik Budi",
+        }),
+      },
+      baseEnv,
+    );
+    expect(conflictRes.status).toBe(409);
+    const conflictBody = (await conflictRes.json()) as { error: string; message?: string };
+    expect(conflictBody.error).toBe("CLIENT_ID_CONFLICT");
+    expect(conflictBody.message).toBeTruthy();
+
+    // Anonymous near_miss retry still deduplicates with 200
+    const anonPayload = {
+      clientId: "client-anon-retry-01",
+      zoneId: "zone-lapangan-c",
+      category: "near_miss",
+      incidentTime: "2026-12-07T08:15:00.000Z",
+      description: "Near miss anonim",
+      isAnonymous: true,
+    };
+    const anonCreateRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify(anonPayload),
+      },
+      baseEnv,
+    );
+    expect(anonCreateRes.status).toBe(201);
+
+    const anonRetryRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify(anonPayload),
+      },
+      baseEnv,
+    );
+    expect(anonRetryRes.status).toBe(200);
+    const anonRetryBody = (await anonRetryRes.json()) as { deduplicated: boolean };
+    expect(anonRetryBody.deduplicated).toBe(true);
+  });
 });
 
 describe("Slice 2 Task 4: F5 Stop Work Authority API (/api/stop-work)", () => {
@@ -1288,5 +1460,43 @@ describe("Slice 2 Task 4: F5 Stop Work Authority API (/api/stop-work)", () => {
     expect(activeRes.status).toBe(200);
     const activeBody = (await activeRes.json()) as { events: Array<{ id: string }> };
     expect(activeBody.events).toHaveLength(0);
+  });
+
+  it("POST /api/stop-work returns 409 CLIENT_ID_CONFLICT when another user reuses an existing clientId", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const jokoCookie = await loginAs("MH-27-04812");
+
+    const createRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "sw-cross-user-conflict-01",
+          zoneId: "zone-dermaga-a",
+          hazardType: "blind_spot",
+        }),
+      },
+      baseEnv,
+    );
+    expect(createRes.status).toBe(201);
+
+    const conflictRes = await app.request(
+      "/api/stop-work",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({
+          clientId: "sw-cross-user-conflict-01",
+          zoneId: "zone-dermaga-a",
+          hazardType: "blind_spot",
+        }),
+      },
+      baseEnv,
+    );
+    expect(conflictRes.status).toBe(409);
+    const conflictBody = (await conflictRes.json()) as { error: string; message?: string };
+    expect(conflictBody.error).toBe("CLIENT_ID_CONFLICT");
+    expect(conflictBody.message).toBeTruthy();
   });
 });

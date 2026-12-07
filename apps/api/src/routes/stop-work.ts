@@ -97,6 +97,15 @@ stopWorkRoutes.post("/", requireAuth(), async (c) => {
     .where(eq(schema.stopWorkEvents.clientId, clientId))
     .get();
   if (existing) {
+    if (existing.reporterId !== user.id) {
+      return c.json(
+        {
+          error: "CLIENT_ID_CONFLICT",
+          message: "clientId sudah digunakan oleh pelapor lain.",
+        },
+        409,
+      );
+    }
     return c.json(
       {
         event: toStopWorkSummary(existing),
@@ -136,6 +145,15 @@ stopWorkRoutes.post("/", requireAuth(), async (c) => {
       .where(eq(schema.stopWorkEvents.clientId, clientId))
       .get();
     if (raced) {
+      if (raced.reporterId !== user.id) {
+        return c.json(
+          {
+            error: "CLIENT_ID_CONFLICT",
+            message: "clientId sudah digunakan oleh pelapor lain.",
+          },
+          409,
+        );
+      }
       return c.json(
         {
           event: toStopWorkSummary(raced),

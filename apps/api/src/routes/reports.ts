@@ -14,6 +14,8 @@ import { createD1, schema } from "../db";
 import { requireAuth, type AuthEnv } from "../middleware/auth";
 
 const MAX_PHOTO_DATA_URL_BYTES = 100 * 1024;
+const PHOTO_DATA_URL_PATTERN = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
+const USER_QUERY_CHUNK_SIZE = 80;
 const SANCTION_SEVERITIES = ["light", "medium", "heavy"] as const;
 type SanctionSeverity = (typeof SANCTION_SEVERITIES)[number];
 
@@ -127,10 +129,21 @@ reportRoutes.post("/", requireAuth(), async (c) => {
 
   const photoRef =
     typeof body.photoDataUrl === "string" && body.photoDataUrl.trim().length > 0
-      ? body.photoDataUrl
+      ? body.photoDataUrl.trim()
       : null;
-  if (photoRef && photoRef.length > MAX_PHOTO_DATA_URL_BYTES) {
-    return c.json({ error: "PHOTO_TOO_LARGE" }, 400);
+  if (photoRef) {
+    if (!PHOTO_DATA_URL_PATTERN.test(photoRef)) {
+      return c.json(
+        {
+          error: "INVALID_PHOTO_FORMAT",
+          message: "Format foto harus berupa data:image/(jpeg|jpg|png|webp);base64.",
+        },
+        400,
+      );
+    }
+    if (photoRef.length > MAX_PHOTO_DATA_URL_BYTES) {
+      return c.json({ error: "PHOTO_TOO_LARGE" }, 400);
+    }
   }
 
   if (!zoneId) {
@@ -144,6 +157,15 @@ reportRoutes.post("/", requireAuth(), async (c) => {
     .where(eq(schema.reports.clientId, clientId))
     .get();
   if (existing) {
+    if (existing.reporterId !== null && existing.reporterId !== user.id) {
+      return c.json(
+        {
+          error: "CLIENT_ID_CONFLICT",
+          message: "clientId sudah digunakan oleh pelapor lain.",
+        },
+        409,
+      );
+    }
     return c.json(
       {
         report: toReportSummary(existing),
@@ -247,6 +269,15 @@ reportRoutes.post("/", requireAuth(), async (c) => {
       .where(eq(schema.reports.clientId, clientId))
       .get();
     if (raced) {
+      if (raced.reporterId !== null && raced.reporterId !== user.id) {
+        return c.json(
+          {
+            error: "CLIENT_ID_CONFLICT",
+            message: "clientId sudah digunakan oleh pelapor lain.",
+          },
+          409,
+        );
+      }
       return c.json(
         {
           report: toReportSummary(raced),
@@ -340,18 +371,22 @@ reportRoutes.get("/queue", requireAuth(["hsse"]), async (c) => {
     if (row.validatedBy) userIds.add(row.validatedBy);
   }
 
-  const userRows =
-    userIds.size > 0
-      ? await db
-          .select({
-            id: schema.users.id,
-            name: schema.users.name,
-            myhsseId: schema.users.myhsseId,
-          })
-          .from(schema.users)
-          .where(inArray(schema.users.id, Array.from(userIds)))
-      : [];
-  const userMap = new Map(userRows.map((u) => [u.id, u]));
+  const userIdList = Array.from(userIds);
+  const userMap = new Map<string, { id: string; name: string; myhsseId: string }>();
+  for (let i = 0; i < userIdList.length; i += USER_QUERY_CHUNK_SIZE) {
+    const chunk = userIdList.slice(i, i + USER_QUERY_CHUNK_SIZE);
+    const chunkRows = await db
+      .select({
+        id: schema.users.id,
+        name: schema.users.name,
+        myhsseId: schema.users.myhsseId,
+      })
+      .from(schema.users)
+      .where(inArray(schema.users.id, chunk));
+    for (const u of chunkRows) {
+      userMap.set(u.id, u);
+    }
+  }
 
   const grouped = new Map<string, typeof rows>();
   for (const row of rows) {

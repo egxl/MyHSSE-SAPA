@@ -44,13 +44,24 @@ async function loadCalibration(db: ReturnType<typeof createD1>): Promise<Calibra
 }
 
 function isStopWorkInSession(
-  event: { status: string; clearedAt: string | null; validatedAt: string | null },
+  event: {
+    status: string;
+    createdAt: string | null;
+    clearedAt: string | null;
+    validatedAt: string | null;
+  },
   sessionActivatedAt: string | null,
 ): boolean {
   if (event.status === "unvalidated") {
     return false;
   }
-  if (event.status === "active" || !sessionActivatedAt) {
+  if (!sessionActivatedAt) {
+    return true;
+  }
+  if (event.createdAt !== null) {
+    return event.createdAt >= sessionActivatedAt;
+  }
+  if (event.status === "active") {
     return true;
   }
   if (!event.clearedAt && !event.validatedAt) {
@@ -200,6 +211,7 @@ zoneRoutes.post("/exit", requireAuth(), async (c) => {
   const userStopWorkEvents = await db
     .select({
       status: schema.stopWorkEvents.status,
+      createdAt: schema.stopWorkEvents.createdAt,
       clearedAt: schema.stopWorkEvents.clearedAt,
       validatedAt: schema.stopWorkEvents.validatedAt,
     })
