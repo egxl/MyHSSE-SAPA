@@ -1,8 +1,9 @@
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import initSql from "../../drizzle/0000_init.sql?raw";
-import { createD1 } from "../db";
+import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
 import app, { type Env } from "../index";
 import { signSessionCookie, verifySessionCookie } from "../lib/session";
@@ -244,5 +245,354 @@ describe("Task 3: Auth, Signed Cookie Sessions, RBAC & Demo Switcher", () => {
     expect(setCookie).toBeTruthy();
     expect(setCookie).toContain("sapa_session=");
     expect(setCookie).toContain("Max-Age=0");
+  });
+});
+
+describe("Task 4: F1, F2a, F2b Induction & Gate APD Review Queue", () => {
+  let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+  let baseEnv: Env;
+
+  beforeAll(async () => {
+    proxy = await getPlatformProxy<Env>({
+      persist: false,
+    });
+
+    for (const statement of initSql.split("--> statement-breakpoint")) {
+      const trimmed = statement.trim();
+      if (trimmed) {
+        await proxy.env.DB.prepare(trimmed).run();
+      }
+    }
+
+    baseEnv = {
+      ...proxy.env,
+      SESSION_SECRET: TEST_SECRET,
+      ENABLE_DEMO_SIM: "true",
+    };
+  }, 30000);
+
+  beforeEach(async () => {
+    const db = createD1(baseEnv.DB);
+    await seedDemoDatabase(db);
+  });
+
+  afterAll(async () => {
+    await proxy?.dispose();
+  });
+
+  async function loginAs(myhsseId: string): Promise<string> {
+    const res = await app.request(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ myhsseId, pin: DEMO_DEFAULT_PIN }),
+      },
+      baseEnv,
+    );
+    expect(res.status).toBe(200);
+    return extractSessionCookieHeader(res.headers.get("set-cookie"));
+  }
+
+  it("F1: 2nd face verification failure sets escalatedToGate: true", async () => {
+    const jokoCookie = await loginAs("MH-27-04812");
+
+    const lookupRes = await app.request(
+      "/api/induction/f1/lookup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({ myhsseId: "MH-27-04812" }),
+      },
+      baseEnv,
+    );
+    expect(lookupRes.status).toBe(200);
+    const lookupBody = (await lookupRes.json()) as {
+      user: { myhsseId: string };
+      company: { name: string } | null;
+    };
+    expect(lookupBody.user.myhsseId).toBe("MH-27-04812");
+    expect(lookupBody.company?.name).toBe("Koperasi TKBM 1");
+
+    const fail1Res = await app.request(
+      "/api/induction/f1/verify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({ uuPdpConsent: true, livenessPassed: false }),
+      },
+      baseEnv,
+    );
+    expect(fail1Res.status).toBe(200);
+    const fail1Body = (await fail1Res.json()) as {
+      verified: boolean;
+      escalatedToGate: boolean;
+      faceFailCount: number;
+    };
+    expect(fail1Body.verified).toBe(false);
+    expect(fail1Body.faceFailCount).toBe(1);
+    expect(fail1Body.escalatedToGate).toBe(false);
+
+    const fail2Res = await app.request(
+      "/api/induction/f1/verify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: jokoCookie },
+        body: JSON.stringify({ uuPdpConsent: true, livenessPassed: false }),
+      },
+      baseEnv,
+    );
+    expect(fail2Res.status).toBe(200);
+    const fail2Body = (await fail2Res.json()) as {
+      verified: boolean;
+      escalatedToGate: boolean;
+      faceFailCount: number;
+    };
+    expect(fail2Body.verified).toBe(false);
+    expect(fail2Body.faceFailCount).toBe(2);
+    expect(fail2Body.escalatedToGate).toBe(true);
+  });
+
+  it("F2a: returns 403 ACCESS_BLOCKED when user accessStatus === 'blocked'", async () => {
+    const andiCookie = await loginAs("MH-27-06219");
+
+    const res = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: andiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+        }),
+      },
+      baseEnv,
+    );
+
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe("ACCESS_BLOCKED");
+  });
+
+  it("F2a: short-circuits when induction is already active and expiresAt > now without duplicating +10 points", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+
+    const firstPpeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+          simScores: { face: 0.9, helmet: 0.9, vest: 0.9, boots: 0.9 },
+        }),
+      },
+      baseEnv,
+    );
+    expect(firstPpeRes.status).toBe(200);
+    const firstPpeBody = (await firstPpeRes.json()) as {
+      aiOutcome: string;
+      sessionId: string;
+    };
+    expect(firstPpeBody.aiOutcome).toBe("passed");
+    expect(firstPpeBody.sessionId).toBeTruthy();
+
+    const completeRes = await app.request(
+      "/api/induction/f2b/complete",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          sessionId: firstPpeBody.sessionId,
+          weatherBriefingAck: true,
+          videoCompleted: true,
+          quizAnswers: [1, 1, 0],
+        }),
+      },
+      baseEnv,
+    );
+    expect(completeRes.status).toBe(200);
+
+    const secondPpeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie2",
+          bootsDataUrl: "data:image/jpeg;base64,boots2",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+        }),
+      },
+      baseEnv,
+    );
+    expect(secondPpeRes.status).toBe(200);
+    const secondPpeBody = (await secondPpeRes.json()) as {
+      shortCircuited: boolean;
+      active: boolean;
+    };
+    expect(secondPpeBody.shortCircuited).toBe(true);
+    expect(secondPpeBody.active).toBe(true);
+
+    const db = createD1(baseEnv.DB);
+    const ledgerRows = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(eq(schema.pointLedger.userId, "user-budi"));
+    expect(ledgerRows).toHaveLength(1);
+    expect(ledgerRows[0]?.delta).toBe(10);
+  });
+
+  it("F2b + Gate queue: awards +10 once, gate-queue omits selfiePhotoRef, and second decide returns 409", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const gateCookie = await loginAs("GATE-01");
+
+    const statusRes = await app.request(
+      "/api/induction/status",
+      {
+        headers: { Cookie: budiCookie },
+      },
+      baseEnv,
+    );
+    expect(statusRes.status).toBe(200);
+    const statusBody = (await statusRes.json()) as {
+      weather: { snapshot: unknown; notes: unknown[] };
+      activeModules: unknown[];
+    };
+    expect(statusBody.weather.snapshot).toBeTruthy();
+    expect(statusBody.weather.notes.length).toBeGreaterThan(0);
+    expect(statusBody.activeModules.length).toBeGreaterThan(0);
+
+    const reviewPpeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie-ragu",
+          bootsDataUrl: "data:image/jpeg;base64,boots-ragu",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+          simScores: { face: 0.85, helmet: 0.6, vest: 0.85, boots: 0.85 },
+        }),
+      },
+      baseEnv,
+    );
+    expect(reviewPpeRes.status).toBe(200);
+    const reviewPpeBody = (await reviewPpeRes.json()) as {
+      aiOutcome: string;
+      ppeCheckId: string;
+      sessionId: string;
+    };
+    expect(reviewPpeBody.aiOutcome).toBe("review");
+
+    const queueRes = await app.request(
+      "/api/induction/gate-queue",
+      {
+        headers: { Cookie: gateCookie },
+      },
+      baseEnv,
+    );
+    expect(queueRes.status).toBe(200);
+    const queueBody = (await queueRes.json()) as {
+      items: Array<Record<string, unknown>>;
+    };
+    expect(queueBody.items).toHaveLength(1);
+    const item = queueBody.items[0]!;
+    expect(item.id).toBe(reviewPpeBody.ppeCheckId);
+    expect(item.hasPhotos).toBe(true);
+    expect(item).not.toHaveProperty("selfiePhotoRef");
+    expect(item).not.toHaveProperty("bootsPhotoRef");
+
+    const photosRes = await app.request(
+      `/api/induction/gate-queue/${reviewPpeBody.ppeCheckId}/photos`,
+      {
+        headers: { Cookie: gateCookie },
+      },
+      baseEnv,
+    );
+    expect(photosRes.status).toBe(200);
+    const photosBody = (await photosRes.json()) as {
+      selfiePhotoRef: string;
+      bootsPhotoRef: string;
+    };
+    expect(photosBody.selfiePhotoRef).toBe("data:image/jpeg;base64,selfie-ragu");
+    expect(photosBody.bootsPhotoRef).toBe("data:image/jpeg;base64,boots-ragu");
+
+    const decide1Res = await app.request(
+      `/api/induction/gate-queue/${reviewPpeBody.ppeCheckId}/decide`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: gateCookie },
+        body: JSON.stringify({ decision: "approved" }),
+      },
+      baseEnv,
+    );
+    expect(decide1Res.status).toBe(200);
+
+    const decide2Res = await app.request(
+      `/api/induction/gate-queue/${reviewPpeBody.ppeCheckId}/decide`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: gateCookie },
+        body: JSON.stringify({ decision: "retake" }),
+      },
+      baseEnv,
+    );
+    expect(decide2Res.status).toBe(409);
+
+    const complete1Res = await app.request(
+      "/api/induction/f2b/complete",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          sessionId: reviewPpeBody.sessionId,
+          weatherBriefingAck: true,
+          videoCompleted: true,
+          quizAnswers: [1, 1, 0],
+        }),
+      },
+      baseEnv,
+    );
+    expect(complete1Res.status).toBe(200);
+    const complete1Body = (await complete1Res.json()) as { pointsAwarded: number };
+    expect(complete1Body.pointsAwarded).toBe(10);
+
+    const complete2Res = await app.request(
+      "/api/induction/f2b/complete",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          sessionId: reviewPpeBody.sessionId,
+          weatherBriefingAck: true,
+          videoCompleted: true,
+          quizAnswers: [1, 1, 0],
+        }),
+      },
+      baseEnv,
+    );
+    expect(complete2Res.status).toBe(200);
+    const complete2Body = (await complete2Res.json()) as {
+      alreadyCompleted: boolean;
+      pointsAwarded: number;
+    };
+    expect(complete2Body.alreadyCompleted).toBe(true);
+    expect(complete2Body.pointsAwarded).toBe(0);
+
+    const db = createD1(baseEnv.DB);
+    const ledgerRows = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(eq(schema.pointLedger.userId, "user-budi"));
+    expect(ledgerRows).toHaveLength(1);
+    expect(ledgerRows[0]?.delta).toBe(10);
   });
 });
