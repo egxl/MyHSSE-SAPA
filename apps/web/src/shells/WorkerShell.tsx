@@ -7,11 +7,21 @@ import {
   BookOpen,
   FileWarning,
   Home,
+  LayoutDashboard,
   Lock,
   SlidersHorizontal,
   WifiOff,
 } from "lucide-react";
-import { IS_DEMO_SIM_ENABLED, useCurrentUser, useLogout, useSimState, useZones, type PublicUser } from "../lib/api";
+import {
+  getLastOfficerMyhsseId,
+  IS_DEMO_SIM_ENABLED,
+  useCurrentUser,
+  useDemoSwitch,
+  useLogout,
+  useSimState,
+  useZones,
+  type PublicUser,
+} from "../lib/api";
 import { useOfflineQueueSync } from "../lib/offlineQueue";
 import { MotionLockOverlay } from "../components/MotionLockOverlay";
 import { SimulatorSheet } from "../components/SimulatorSheet";
@@ -85,6 +95,7 @@ export function WorkerShell({
   const workerPath = pathname.toLowerCase().replace(/\/+$/, "");
   const navigate = useNavigate();
   const logout = useLogout();
+  const demoSwitch = useDemoSwitch();
   const { isOnline, pendingCount } = useOfflineQueueSync();
   const { zoneId, isMoving, headsetConnected } = useSimState();
   const { data: zones } = useZones(Boolean(activeUser));
@@ -140,19 +151,47 @@ export function WorkerShell({
             <StatusLabel status={accessStatus} compact />
             <ThemeToggle />
             {IS_DEMO_SIM_ENABLED ? (
-              <button
-                type="button"
-                onClick={() => setSimOpen(true)}
-                aria-label="Buka simulator demo"
-                title="Simulator Demo"
-                className="apple-pressable inline-flex h-9 w-9 items-center justify-center rounded-full cursor-pointer"
-                style={{
-                  backgroundColor: "var(--fill)",
-                  color: "var(--tint-primary)",
-                }}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={demoSwitch.isPending}
+                  onClick={() => {
+                    if (activeUser && activeUser.role !== "worker") {
+                      navigate("/dashboard");
+                      return;
+                    }
+                    demoSwitch.mutate(
+                      { myhsseId: getLastOfficerMyhsseId() },
+                      {
+                        onSuccess: () => navigate("/dashboard"),
+                      },
+                    );
+                  }}
+                  aria-label="Buka Dashboard K3"
+                  title="Buka Dashboard K3"
+                  className="apple-pressable inline-flex h-9 items-center gap-1.5 rounded-full px-3 type-footnote font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--fill)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <LayoutDashboard className="h-3.5 w-3.5" style={{ color: "var(--tint-primary)" }} />
+                  <span>Dashboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSimOpen(true)}
+                  aria-label="Buka simulator demo"
+                  title="Simulator Demo"
+                  className="apple-pressable inline-flex h-9 w-9 items-center justify-center rounded-full cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--fill)",
+                    color: "var(--tint-primary)",
+                  }}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </button>
+              </>
             ) : null}
           </div>
         </div>

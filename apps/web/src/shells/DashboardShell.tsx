@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { APP_NAME, type UserRole } from "@sapa/shared";
-import { Check, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, LogOut, RotateCcw, SlidersHorizontal, Smartphone } from "lucide-react";
 import {
   getLastWorkerMyhsseId,
   getPostLoginRoute,
@@ -9,12 +9,12 @@ import {
   useCurrentUser,
   useDemoReset,
   useDemoSwitch,
+  useLogout,
 } from "../lib/api";
 import { SimulatorSheet } from "../components/SimulatorSheet";
 import { AppleButton, SegmentedControl, StatusLabel, ThemeToggle } from "../ui/primitives";
 
-const DEMO_ROLE_TABS: Array<{ value: UserRole; label: string; myhsseId?: string }> = [
-  { value: "worker", label: "Worker" },
+const DEMO_ROLE_TABS: Array<{ value: UserRole; label: string; myhsseId: string }> = [
   { value: "gate", label: "Gate", myhsseId: "GATE-01" },
   { value: "hsse", label: "HSSE", myhsseId: "HSSE-01" },
   { value: "safety_committee", label: "Safety Committee", myhsseId: "SC-01" },
@@ -33,6 +33,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
   const { user } = useCurrentUser();
   const demoSwitch = useDemoSwitch();
   const demoReset = useDemoReset();
+  const logout = useLogout();
   const [simOpen, setSimOpen] = useState(false);
   const [justReset, setJustReset] = useState(false);
 
@@ -75,6 +76,38 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
           <div className="flex flex-wrap items-center gap-2">
             {IS_DEMO_SIM_ENABLED ? (
               <>
+                <AppleButton
+                  variant="secondary"
+                  size="sm"
+                  disabled={demoSwitch.isPending}
+                  onClick={() => {
+                    if (user?.role === "worker") {
+                      if (onSwitchAccount) {
+                        onSwitchAccount(user.myhsseId);
+                      } else {
+                        navigate(getPostLoginRoute(user));
+                      }
+                      return;
+                    }
+                    demoSwitch.mutate(
+                      { myhsseId: getLastWorkerMyhsseId() },
+                      {
+                        onSuccess: (data) => {
+                          if (onSwitchAccount) {
+                            onSwitchAccount(data.user.myhsseId);
+                          } else {
+                            navigate(getPostLoginRoute(data.user));
+                          }
+                        },
+                      },
+                    );
+                  }}
+                  title="Buka aplikasi mobile pekerja"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>App Pekerja</span>
+                </AppleButton>
+
                 <SegmentedControl
                   ariaLabel="Demo role switcher"
                   disabled={demoSwitch.isPending}
@@ -84,31 +117,8 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
                     label: tab.label,
                   }))}
                   onChange={(role) => {
-                    if (role === "worker") {
-                      if (user?.role === "worker") {
-                        if (onSwitchAccount) {
-                          onSwitchAccount(user.myhsseId);
-                        } else {
-                          navigate(getPostLoginRoute(user));
-                        }
-                        return;
-                      }
-                      demoSwitch.mutate(
-                        { myhsseId: getLastWorkerMyhsseId() },
-                        {
-                          onSuccess: (data) => {
-                            if (onSwitchAccount) {
-                              onSwitchAccount(data.user.myhsseId);
-                            } else {
-                              navigate(getPostLoginRoute(data.user));
-                            }
-                          },
-                        },
-                      );
-                      return;
-                    }
                     const target = DEMO_ROLE_TABS.find((tab) => tab.value === role);
-                    if (!target?.myhsseId) return;
+                    if (!target) return;
                     demoSwitch.mutate(
                       { myhsseId: target.myhsseId },
                       {
@@ -151,6 +161,22 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
             ) : null}
 
             <ThemeToggle />
+            {user ? (
+              <button
+                type="button"
+                disabled={logout.isPending}
+                onClick={() => logout.mutate(undefined, { onSuccess: () => navigate("/login", { replace: true }) })}
+                aria-label="Keluar"
+                title="Keluar / Ganti Akun"
+                className="apple-pressable inline-flex h-9 w-9 items-center justify-center rounded-full cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--fill)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
         </div>
       </header>
