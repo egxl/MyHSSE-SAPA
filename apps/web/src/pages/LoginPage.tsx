@@ -95,15 +95,11 @@ export function LoginPage() {
       <div className="mx-auto max-w-md space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl text-sm font-extrabold"
-              style={{
-                backgroundColor: "var(--tint-primary)",
-                color: "var(--text-on-tint)",
-              }}
-            >
-              S
-            </span>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo SAPA"
+              className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-sm"
+            />
             <div>
               <h1 className="apple-display text-xl font-bold leading-none">{APP_NAME}</h1>
               <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>

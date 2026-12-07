@@ -89,15 +89,11 @@ export function WorkerShell({
       >
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-2 px-4">
           <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold tracking-tight"
-              style={{
-                backgroundColor: "var(--tint-primary)",
-                color: "var(--text-on-tint)",
-              }}
-            >
-              S
-            </span>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo SAPA"
+              className="h-8 w-8 shrink-0 rounded-xl object-cover"
+            />
             <div className="min-w-0">
               <span className="apple-display block text-base font-bold leading-none">
                 {APP_NAME}

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Outlet } from "react-router-dom";
 import { APP_NAME } from "@sapa/shared";
-import { Check, RotateCcw, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Check, RotateCcw, SlidersHorizontal } from "lucide-react";
 import {
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
@@ -46,15 +46,11 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
-            <span
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-              style={{
-                backgroundColor: "var(--tint-primary)",
-                color: "var(--text-on-tint)",
-              }}
-            >
-              <ShieldCheck className="h-5 w-5" />
-            </span>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo SAPA"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover"
+            />
             <div className="min-w-0">
               <h1 className="apple-display truncate text-sm font-bold sm:text-base">
                 {APP_NAME} · Dashboard K3 | Terminal Petikemas
