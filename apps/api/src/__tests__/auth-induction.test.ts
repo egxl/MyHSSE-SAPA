@@ -595,4 +595,115 @@ describe("Task 4: F1, F2a, F2b Induction & Gate APD Review Queue", () => {
     expect(ledgerRows).toHaveLength(1);
     expect(ledgerRows[0]?.delta).toBe(10);
   });
+
+  it("F2a: rejects unknown zoneId with 400 INVALID_ZONE", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+
+    const res = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+          zoneId: "zone-does-not-exist",
+        }),
+      },
+      baseEnv,
+    );
+
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe("INVALID_ZONE");
+  });
+
+  it("Concurrent gate-queue decide returns one 200 and one 409; concurrent f2b/complete awards +10 once", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+    const gateCookie = await loginAs("GATE-01");
+
+    const ppeRes = await app.request(
+      "/api/induction/ppe-check",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          selfieDataUrl: "data:image/jpeg;base64,selfie",
+          bootsDataUrl: "data:image/jpeg;base64,boots",
+          checklist: { helmet: true, vest: true, boots: true },
+          declarationAccepted: true,
+          zoneId: "zone-dermaga-a",
+          simScores: { face: 0.85, helmet: 0.6, vest: 0.85, boots: 0.85 },
+        }),
+      },
+      baseEnv,
+    );
+    expect(ppeRes.status).toBe(200);
+    const ppeBody = (await ppeRes.json()) as { ppeCheckId: string; sessionId: string };
+
+    const [d1, d2] = await Promise.all([
+      app.request(
+        `/api/induction/gate-queue/${ppeBody.ppeCheckId}/decide`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: gateCookie },
+          body: JSON.stringify({ decision: "approved" }),
+        },
+        baseEnv,
+      ),
+      app.request(
+        `/api/induction/gate-queue/${ppeBody.ppeCheckId}/decide`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: gateCookie },
+          body: JSON.stringify({ decision: "retake" }),
+        },
+        baseEnv,
+      ),
+    ]);
+    expect([d1.status, d2.status].sort()).toEqual([200, 409]);
+
+    const [c1, c2] = await Promise.all([
+      app.request(
+        "/api/induction/f2b/complete",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: budiCookie },
+          body: JSON.stringify({
+            sessionId: ppeBody.sessionId,
+            weatherBriefingAck: true,
+            videoCompleted: true,
+            quizAnswers: [1, 1, 0],
+          }),
+        },
+        baseEnv,
+      ),
+      app.request(
+        "/api/induction/f2b/complete",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: budiCookie },
+          body: JSON.stringify({
+            sessionId: ppeBody.sessionId,
+            weatherBriefingAck: true,
+            videoCompleted: true,
+            quizAnswers: [1, 1, 0],
+          }),
+        },
+        baseEnv,
+      ),
+    ]);
+    expect(c1.status).toBe(200);
+    expect(c2.status).toBe(200);
+
+    const db = createD1(baseEnv.DB);
+    const ledgerRows = await db
+      .select()
+      .from(schema.pointLedger)
+      .where(eq(schema.pointLedger.userId, "user-budi"));
+    expect(ledgerRows).toHaveLength(1);
+    expect(ledgerRows[0]?.delta).toBe(10);
+  });
 });

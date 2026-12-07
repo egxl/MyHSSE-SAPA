@@ -345,6 +345,25 @@ inductionRoutes.post("/ppe-check", requireAuth(), async (c) => {
   const nowIso = new Date().toISOString();
   const ppeCheckId = crypto.randomUUID();
 
+  let zoneId: string | null = null;
+  if (body.zoneId !== undefined && body.zoneId !== null) {
+    if (typeof body.zoneId !== "string") {
+      return c.json({ error: "INVALID_INPUT" }, 400);
+    }
+    const trimmedZoneId = body.zoneId.trim();
+    if (trimmedZoneId) {
+      const zoneRow = await db
+        .select({ id: schema.zones.id })
+        .from(schema.zones)
+        .where(eq(schema.zones.id, trimmedZoneId))
+        .get();
+      if (!zoneRow) {
+        return c.json({ error: "INVALID_ZONE" }, 400);
+      }
+      zoneId = zoneRow.id;
+    }
+  }
+
   await db.insert(schema.ppeChecks).values({
     id: ppeCheckId,
     userId: user.id,
@@ -363,8 +382,6 @@ inductionRoutes.post("/ppe-check", requireAuth(), async (c) => {
   let sessionId: string | null = null;
   if (aiOutcome === "passed" || aiOutcome === "review") {
     sessionId = crypto.randomUUID();
-    const zoneId =
-      typeof body.zoneId === "string" && body.zoneId.trim() ? body.zoneId.trim() : null;
     await db.insert(schema.inductionSessions).values({
       id: sessionId,
       userId: user.id,
@@ -498,32 +515,34 @@ inductionRoutes.post("/f2b/complete", requireAuth(), async (c) => {
   const now = new Date();
   const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const pointLedgerId = crypto.randomUUID();
 
-  await db
-    .update(schema.inductionSessions)
-    .set({
-      weatherBriefingAckAt: nowIso,
-      videoCompletedAt: nowIso,
-      quizScore: quiz.length,
-      status: "active",
-      activatedAt: nowIso,
-      expiresAt,
-    })
-    .where(eq(schema.inductionSessions.id, session.id));
+  const [sessionUpdateResult] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE induction_sessions
+       SET weather_briefing_ack_at = ?, video_completed_at = ?, quiz_score = ?, status = 'active', activated_at = ?, expires_at = ?
+       WHERE id = ? AND status != 'active'`,
+    ).bind(nowIso, nowIso, quiz.length, nowIso, expiresAt, session.id),
+    c.env.DB.prepare(`UPDATE users SET access_status = 'active' WHERE id = ?`).bind(user.id),
+    c.env.DB.prepare(
+      `INSERT INTO point_ledger (id, user_id, source_type, source_id, delta, occurred_at)
+       SELECT ?, ?, 'induction', ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM point_ledger
+         WHERE user_id = ? AND source_type = 'induction' AND source_id = ?
+       )`,
+    ).bind(pointLedgerId, user.id, session.id, pointsAwarded, nowIso, user.id, session.id),
+  ]);
 
-  await db
-    .update(schema.users)
-    .set({ accessStatus: "active" })
-    .where(eq(schema.users.id, user.id));
-
-  await db.insert(schema.pointLedger).values({
-    id: crypto.randomUUID(),
-    userId: user.id,
-    sourceType: "induction",
-    sourceId: session.id,
-    delta: pointsAwarded,
-    occurredAt: nowIso,
-  });
+  if ((sessionUpdateResult.meta?.changes ?? 0) === 0) {
+    return c.json({
+      completed: true,
+      alreadyCompleted: true,
+      pointsAwarded: 0,
+      expiresAt: session.expiresAt,
+      accessStatus: user.accessStatus,
+    });
+  }
 
   return c.json({
     completed: true,
@@ -633,14 +652,18 @@ inductionRoutes.post("/gate-queue/:checkId/decide", requireAuth(["gate", "hsse"]
   const reviewer = c.get("user");
   const nowIso = new Date().toISOString();
 
-  await db
+  const updateResult = await db
     .update(schema.ppeChecks)
     .set({
       gateDecision: decision,
       gateReviewerId: reviewer.id,
       reviewedAt: nowIso,
     })
-    .where(eq(schema.ppeChecks.id, checkId));
+    .where(and(eq(schema.ppeChecks.id, checkId), isNull(schema.ppeChecks.gateDecision)));
+
+  if ((updateResult.meta?.changes ?? 0) === 0) {
+    return c.json({ error: "ALREADY_DECIDED" }, 409);
+  }
 
   if (decision === "retake") {
     await db
