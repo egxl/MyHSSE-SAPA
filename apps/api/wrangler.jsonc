@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "myhsse-sapa",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sapa-db",
+      "database_id": "local-dev-db",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "vars": {
+    "ENABLE_DEMO_SIM": "true"
+  }
+}
