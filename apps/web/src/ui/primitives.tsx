@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Award, Ban, Check, CheckCircle2, ChevronDown, CircleDashed, Clock, Moon, Sun, X, type LucideIcon } from "lucide-react";
+import { animate, motion, useReducedMotion } from "motion/react";
 import type { AccessStatus, TierName } from "@sapa/shared";
 
 /**
@@ -20,6 +21,66 @@ export const APPLE_SPRING = {
   bounce: 0,
   duration: 0.35,
 };
+
+/** Same curves as `--ease-out` / `--ease-drawer` in tokens.css, for motion's JS animations. */
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
+
+export interface AnimatedNumberProps {
+  value: number;
+  format: (value: number) => string;
+  /** Start the first animation from here instead of `value` (e.g. last points the user saw). */
+  from?: number;
+  duration?: number;
+  className?: string;
+}
+
+/**
+ * Number that counts to each new value (ease-out). Reduced motion: jumps straight to the value.
+ * Interrupted counts continue from the number currently on screen.
+ */
+export function AnimatedNumber({ value, format, from, duration = 0.6, className }: AnimatedNumberProps) {
+  const reduceMotion = useReducedMotion();
+  const shown = useRef(from ?? value);
+  const [display, setDisplay] = useState(shown.current);
+
+  useEffect(() => {
+    if (reduceMotion || shown.current === value) {
+      shown.current = value;
+      setDisplay(value);
+      return;
+    }
+    const controls = animate(shown.current, value, {
+      duration,
+      ease: EASE_OUT,
+      onUpdate: (latest) => {
+        shown.current = latest;
+        setDisplay(latest);
+      },
+    });
+    return () => controls.stop();
+  }, [duration, reduceMotion, value]);
+
+  return <span className={className}>{format(Math.round(display))}</span>;
+}
+
+/**
+ * Queue row that enters from below, leaves toward the right ("done"), and lets siblings close the
+ * gap. Use inside `<AnimatePresence mode="popLayout" initial={false}>` so the first load is still.
+ */
+export function QueueItem({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+      exit={{ opacity: 0, x: 24, transition: { duration: 0.18, ease: EASE_OUT } }}
+      transition={{ layout: { duration: 0.22, ease: EASE_OUT } }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export const FIELD_CLASS =
   "h-11 w-full rounded-[10px] px-3 type-body bg-[var(--fill)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
@@ -213,6 +274,8 @@ export interface TierRingProps {
   tier: TierName;
   /** Progress toward the next tier, 0–1. Pass 1 at the top tier. */
   progress: number;
+  /** Where the fill starts on first render (animates to `progress` over 600 ms). */
+  fromProgress?: number;
   size?: number;
   children?: ReactNode;
   label: string;
@@ -221,11 +284,13 @@ export interface TierRingProps {
 /**
  * Circular progress toward the next tier, drawn in the current tier's color.
  */
-export function TierRing({ tier, progress, size = 112, children, label }: TierRingProps) {
+export function TierRing({ tier, progress, fromProgress, size = 112, children, label }: TierRingProps) {
   const stroke = 8;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const clamped = Math.min(1, Math.max(0, progress));
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  const clamped = clamp(progress);
+  const start = clamp(fromProgress ?? progress);
   return (
     <div
       role="img"
@@ -235,7 +300,7 @@ export function TierRing({ tier, progress, size = 112, children, label }: TierRi
     >
       <svg aria-hidden="true" width={size} height={size} className="absolute inset-0 -rotate-90">
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--fill-strong)" strokeWidth={stroke} />
-        <circle
+        <motion.circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
@@ -244,7 +309,9 @@ export function TierRing({ tier, progress, size = 112, children, label }: TierRi
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - clamped)}
+          initial={{ strokeDashoffset: circumference * (1 - start) }}
+          animate={{ strokeDashoffset: circumference * (1 - clamped) }}
+          transition={{ duration: 0.6, ease: EASE_OUT }}
         />
       </svg>
       <div className="relative text-center">{children}</div>

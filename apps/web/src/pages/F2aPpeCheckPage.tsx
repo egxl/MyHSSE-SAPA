@@ -22,6 +22,7 @@ import {
   type SimAiPreset,
 } from "../lib/api";
 import { AppleButton, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
+import { VerdictCard } from "../components/VerdictCard";
 
 interface InductionStatusResponse {
   accessStatus: AccessStatus;
@@ -95,6 +96,8 @@ export function F2aPpeCheckPage() {
   const [incompleteAlert, setIncompleteAlert] = useState<string | null>(null);
   const [waitingSessionId, setWaitingSessionId] = useState<string | null>(null);
   const [retakeMode, setRetakeMode] = useState(false);
+  /** Set when AI passes the PPE check: the verdict card shows, then routes to F2b. */
+  const [passedSessionId, setPassedSessionId] = useState<string | null | undefined>(undefined);
 
   const statusQuery = useQuery({
     queryKey: ["induction", "status"],
@@ -142,7 +145,7 @@ export function F2aPpeCheckPage() {
       }
 
       if (data.aiOutcome === "passed") {
-        navigate("/f2b", { state: { sessionId: data.sessionId } });
+        setPassedSessionId(data.sessionId ?? null);
         return;
       }
 
@@ -212,6 +215,17 @@ export function F2aPpeCheckPage() {
     setWaitingSessionId(null);
     setRetakeMode(true);
   };
+
+  if (passedSessionId !== undefined) {
+    return (
+      <VerdictCard
+        tone="safe"
+        title="APD lengkap"
+        detail="Helm, rompi, dan sepatu safety terdeteksi. Lanjut ke briefing & kuis induksi."
+        onDone={() => navigate("/f2b", { state: { sessionId: passedSessionId } })}
+      />
+    );
+  }
 
   if (userLoading) {
     return (

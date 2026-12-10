@@ -22,7 +22,8 @@ import { DashboardKpiStrip, DashboardWeatherPanel } from "../components/Dashboar
 import { DashboardReportQueuePanel } from "../components/DashboardReportQueuePanel";
 import { DashboardStopWorkBanner } from "../components/DashboardStopWorkBanner";
 import { ApiError, DASHBOARD_OVERVIEW_QUERY_KEY, DASHBOARD_POLL_MS, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser, useDashboardCalibration, useDashboardOverview } from "../lib/api";
-import { AppleButton, GlassCard, PhotoLightbox } from "../ui/primitives";
+import { AnimatePresence } from "motion/react";
+import { AppleButton, GlassCard, PhotoLightbox, QueueItem } from "../ui/primitives";
 
 const SLA_TARGET_SEC = 5 * 60;
 const GATE_QUEUE_QUERY_KEY = ["induction", "gate-queue"] as const;
@@ -452,6 +453,7 @@ export function DashboardGateQueuePage() {
         </GlassCard>
       ) : (
         <div className="grid gap-4">
+          <AnimatePresence mode="popLayout" initial={false}>
           {items.map((item) => {
             const sla = formatElapsedSla(item.createdAt, nowMs);
             const slaFg =
@@ -463,7 +465,8 @@ export function DashboardGateQueuePage() {
             const isDecidingThis = activePendingCheckId === item.id;
 
             return (
-              <GlassCard key={item.id} padding="md" className="space-y-4">
+              <QueueItem key={item.id}>
+              <GlassCard padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-baseline gap-2">
@@ -569,8 +572,10 @@ export function DashboardGateQueuePage() {
                   </div>
                 </div>
               </GlassCard>
+              </QueueItem>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
 

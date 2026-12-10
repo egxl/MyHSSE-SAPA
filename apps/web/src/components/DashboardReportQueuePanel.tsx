@@ -18,7 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
-import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox } from "../ui/primitives";
+import { AnimatePresence } from "motion/react";
+import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox, QueueItem } from "../ui/primitives";
 
 const REPORT_QUEUE_POLL_MS = 2500;
 export const REPORT_QUEUE_QUERY_KEY = ["reports", "queue"] as const;
@@ -422,6 +423,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
         </GlassCard>
       ) : (
         <div className="grid gap-4">
+          <AnimatePresence mode="popLayout" initial={false}>
           {pendingGroups.map((group) => {
             const draft = getDraft(group);
             const isValidatingThis = activePendingGroupId === group.mergedGroupId;
@@ -429,7 +431,8 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
             const photoCount = group.reports.filter((r) => r.hasPhoto).length;
 
             return (
-              <GlassCard key={group.mergedGroupId} padding="md" className="space-y-4">
+              <QueueItem key={group.mergedGroupId}>
+              <GlassCard padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -674,8 +677,10 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                   </AppleButton>
                 </div>
               </GlassCard>
+              </QueueItem>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
 

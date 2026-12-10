@@ -8,6 +8,10 @@
 :root {
   color-scheme: light;
 
+  /* Easing: ease-out for entrances and feedback, drawer for things sliding in from an edge. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   --font-sans: -apple-system, BlinkMacSystemFont, "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
 
   /* Surfaces (iOS grouped) */

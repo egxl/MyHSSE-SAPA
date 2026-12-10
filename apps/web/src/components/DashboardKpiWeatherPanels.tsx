@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { motion } from "motion/react";
 import { CloudSun } from "lucide-react";
 import { DEFAULT_CALIBRATION, WeatherTemplateKeySchema } from "@sapa/shared";
 import { DASHBOARD_POLL_MS, usePublishWeatherNote, useWeatherInfoK3, type DashboardOverviewResponse } from "../lib/api";
 import { formatK3Time } from "../pages/InfoK3Page";
-import { AppleButton, FIELD_CLASS, GlassCard, Sparkline } from "../ui/primitives";
+import { AnimatedNumber, AppleButton, EASE_OUT, FIELD_CLASS, GlassCard, Sparkline } from "../ui/primitives";
 
 const number = new Intl.NumberFormat("id-ID");
 const templateLabels = {
@@ -38,6 +39,35 @@ function describeTrend(trend: number[], percent: boolean | undefined, label: str
   return `${label} 7 hari: ${trend.map((value) => number.format(value)).join(", ")}; ${change}.`;
 }
 
+/**
+ * Brief background tint when a polled KPI changes (not on first load, not when unchanged), so the
+ * presenter's audience sees which tile just moved.
+ */
+function ChangeFlash({ value, tone }: { value?: number; tone?: "warn" | "danger" }) {
+  const previous = useRef(value);
+  const [flashKey, setFlashKey] = useState(0);
+
+  useEffect(() => {
+    if (previous.current !== undefined && value !== undefined && value !== previous.current) {
+      setFlashKey((key) => key + 1);
+    }
+    previous.current = value;
+  }, [value]);
+
+  if (flashKey === 0) return null;
+  return (
+    <motion.span
+      key={flashKey}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+      style={{ backgroundColor: `color-mix(in srgb, var(--k3-${tone ?? "safe"}) 12%, transparent)` }}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 0 }}
+      transition={{ duration: 0.8, delay: 0.2, ease: EASE_OUT }}
+    />
+  );
+}
+
 export function DashboardKpiStrip({ kpis, trends }: {
   kpis?: DashboardOverviewResponse["kpis"];
   trends?: DashboardOverviewResponse["trends7d"];
@@ -56,21 +86,24 @@ export function DashboardKpiStrip({ kpis, trends }: {
     <section aria-label="Ringkasan operasional K3">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {cards.map(({ label, value, percent, count, tone, trend, trendLabel }) => (
-          <GlassCard key={label} padding="sm" className="flex min-w-0 flex-col gap-1">
-            <dt className="type-footnote text-[var(--text-secondary)]">{label}</dt>
+          <GlassCard key={label} padding="sm" className="relative flex min-w-0 flex-col gap-1 overflow-hidden">
+            <ChangeFlash value={value} tone={tone} />
+            <dt className="relative type-footnote text-[var(--text-secondary)]">{label}</dt>
             <dd
-              className="type-title-1 apple-tabular"
+              className="relative type-title-1 apple-tabular"
               style={{ color: value && tone ? `var(--k3-${tone})` : undefined }}
             >
-              {value === undefined ? "—" : `${number.format(value)}${percent ? "%" : ""}`}
+              {value === undefined ? "—" : (
+                <AnimatedNumber value={value} duration={0.4} format={(shown) => `${number.format(shown)}${percent ? "%" : ""}`} />
+              )}
             </dd>
             {count !== undefined && (
-              <dd className="type-caption apple-tabular text-[var(--text-secondary)]">
+              <dd className="relative type-caption apple-tabular text-[var(--text-secondary)]">
                 {number.format(count)} lulus
               </dd>
             )}
             {trend && trend.some((point) => point > 0) && (
-              <dd className="mt-auto pt-1">
+              <dd className="relative mt-auto pt-1">
                 <span className="sr-only">{describeTrend(trend, percent, trendLabel ?? label)}</span>
                 <Sparkline
                   values={trend}

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Building2, Trophy } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useCurrentUser, usePointsLeaderboard, type PointsLeaderboardResponse } from "../lib/api";
 import {
   AppleButton,
+  EASE_OUT,
   EmptyState,
   GlassCard,
   SEGMENTED_LIST_CLASS,
@@ -71,13 +73,27 @@ function Podium({ rows, userId }: { rows: RankRow[]; userId: string }) {
   );
 }
 
-function IndividualRow({ row, rank, isMe }: { row: RankRow; rank: number; isMe: boolean }) {
+function IndividualRow({ row, rank, isMe, flashKey = 0 }: { row: RankRow; rank: number; isMe: boolean; flashKey?: number }) {
   return (
-    <li
+    <motion.li
+      layout="position"
+      transition={{ layout: { type: "spring", duration: 0.45, bounce: 0.15 } }}
       value={rank}
-      className="flex items-start gap-3 px-4 py-3"
+      className="relative flex items-start gap-3 px-4 py-3"
       style={isMe ? { backgroundColor: "color-mix(in srgb, var(--tint-primary) 12%, transparent)" } : undefined}
     >
+      {isMe && flashKey > 0 && (
+        // The user's own row glows for a second after their rank changes.
+        <motion.span
+          key={flashKey}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ backgroundColor: "color-mix(in srgb, var(--tint-primary) 28%, transparent)" }}
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 1, delay: 0.3, ease: EASE_OUT }}
+        />
+      )}
       <span className="w-7 shrink-0 text-right type-headline apple-tabular text-[var(--text-secondary)]">
         {rank}
       </span>
@@ -98,7 +114,7 @@ function IndividualRow({ row, rank, isMe }: { row: RankRow; rank: number; isMe: 
         <TierLabel tier={row.tier} />
         <p className="type-subhead font-semibold apple-tabular">{number.format(row.points90d)} poin</p>
       </div>
-    </li>
+    </motion.li>
   );
 }
 
@@ -107,6 +123,13 @@ function IndividualRankings({ rows, userId }: {
   userId: string;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const myRank = rows.findIndex((row) => row.userId === userId);
+  const previousRank = useRef(myRank);
+  const [flashKey, setFlashKey] = useState(0);
+  useEffect(() => {
+    if (previousRank.current >= 0 && myRank >= 0 && myRank !== previousRank.current) setFlashKey((key) => key + 1);
+    previousRank.current = myRank;
+  }, [myRank]);
 
   if (rows.length === 0) {
     return (
@@ -126,14 +149,14 @@ function IndividualRankings({ rows, userId }: {
       <GlassCard inset>
         <ol className="grouped-rows">
           {listed.map((row, index) => (
-            <IndividualRow key={row.userId} row={row} rank={index + 1} isMe={row.userId === userId} />
+            <IndividualRow key={row.userId} row={row} rank={index + 1} isMe={row.userId === userId} flashKey={flashKey} />
           ))}
         </ol>
       </GlassCard>
       {pinMe && (
         <GlassCard inset>
           <ol aria-label="Posisi Anda">
-            <IndividualRow row={rows[myIndex]} rank={myIndex + 1} isMe />
+            <IndividualRow row={rows[myIndex]} rank={myIndex + 1} isMe flashKey={flashKey} />
           </ol>
         </GlassCard>
       )}

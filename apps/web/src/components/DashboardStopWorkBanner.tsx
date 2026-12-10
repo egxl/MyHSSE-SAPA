@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, CURRENT_USER_QUERY_KEY, DASHBOARD_OVERVIEW_QUERY_KEY, apiFetch } from "../lib/api";
-import { AppleButton, CriticalBadge, GlassCard } from "../ui/primitives";
+import { motion } from "motion/react";
+import { AppleButton, CriticalBadge, EASE_DRAWER, GlassCard } from "../ui/primitives";
 
 const STOP_WORK_POLL_MS = 2500;
 const FEEDBACK_TIMEOUT_MS = 6000;
@@ -227,7 +228,13 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
   }
 
   return (
-    <section aria-label="Status Stop Work aktif" className="space-y-3">
+    <motion.section
+      aria-label="Status Stop Work aktif"
+      className="space-y-3"
+      initial={{ opacity: 0, y: -12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: EASE_DRAWER }}
+    >
       {activeQuery.isError ? (
         <GlassCard padding="md">
           <div
@@ -285,9 +292,21 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           <div
             role="region"
             aria-label="Banner Stop Work aktif"
-            className="rounded-xl p-4 sm:p-5 space-y-4"
+            className="relative rounded-xl p-4 sm:p-5 space-y-4"
             style={{ backgroundColor: bannerSoft }}
           >
+            {isAlarm && (
+              // Two pulses when a Stop Work arrives, then still: people read this screen.
+              <motion.span
+                key={activeCount}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-xl"
+                style={{ boxShadow: "0 0 0 2px var(--k3-danger)" }}
+                initial={{ opacity: 0, scale: 1 }}
+                animate={{ opacity: [0, 1, 0, 1, 0], scale: [1, 1.01, 1.02, 1.01, 1.02] }}
+                transition={{ duration: 1.6, ease: "easeOut" }}
+              />
+            )}
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -491,6 +510,6 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           </button>
         </div>
       ) : null}
-    </section>
+    </motion.section>
   );
 }
