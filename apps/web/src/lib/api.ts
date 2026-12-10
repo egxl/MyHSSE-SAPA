@@ -596,6 +596,14 @@ export interface DashboardOverviewResponse {
     openAppeals: number;
     blockedUsers: number;
   };
+  /** Daily series for the last 7 Jakarta days, oldest first; the last entry is today. */
+  trends7d: {
+    days: string[];
+    ppePassPct: number[];
+    inductionPct: number[];
+    reports: number[];
+    stopWork: number[];
+  };
   heatmapZones: {
     zoneId: string;
     code: string;
