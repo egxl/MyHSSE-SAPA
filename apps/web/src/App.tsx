@@ -1,5 +1,6 @@
 ﻿import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { useScenarioParam } from "./demo/useScenarioParam";
 import { EmbedBridge } from "./components/demo/EmbedBridge";
 import { DemoKeyPrompt } from "./components/demo/DemoKeyPrompt";
 import { BerandaPage } from "./pages/BerandaPage";
@@ -30,6 +31,7 @@ function RouteLoading() {
 }
 
 export function App() {
+  useScenarioParam();
   return (
     <>
     <DemoKeyPrompt />

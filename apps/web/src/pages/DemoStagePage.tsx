@@ -7,6 +7,9 @@ import { ScriptPanel } from "../components/demo/ScriptPanel";
 import { StagePane, type StagePaneHandle } from "../components/demo/StagePane";
 import { DEMO_STEPS, initialScriptState, scenarioChangeNeeded, scriptReducer } from "../demo/script";
 import { runStep } from "../demo/runner";
+import { ScenarioMenu } from "../components/demo/ScenarioMenu";
+import { consumePendingScenario, SCENARIO_APPLIED_EVENT } from "../demo/scenarioLink";
+import { SCENARIOS, type ScenarioName } from "../demo/scenarios";
 import { AppleButton } from "../ui/primitives";
 
 export const STAGE_WORKERS = [
@@ -85,6 +88,28 @@ export function DemoStagePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [script.runId]);
 
+  // A scenario was applied on the server (menu, deep link, hotkey): point both panes at its state.
+  const showScenario = useCallback((name: ScenarioName) => {
+    const info = SCENARIOS[name];
+    workerRef.current = { as: info.worker, path: info.workerPath };
+    officerRef.current = { as: officerRef.current.as, path: info.dashboardPath };
+    setWorker(workerRef.current);
+    setOfficer(officerRef.current);
+    setReloadKey((key) => key + 1);
+    dispatch({ type: "scenarioApplied", scenario: name });
+  }, []);
+
+  useEffect(() => {
+    const pending = consumePendingScenario();
+    if (pending) showScenario(pending);
+    const onApplied = (event: Event) => {
+      consumePendingScenario();
+      showScenario((event as CustomEvent<ScenarioName>).detail);
+    };
+    window.addEventListener(SCENARIO_APPLIED_EVENT, onApplied);
+    return () => window.removeEventListener(SCENARIO_APPLIED_EVENT, onApplied);
+  }, [showScenario]);
+
   const handleKey = useCallback((key: string) => {
     switch (key) {
       case "ArrowRight":
@@ -133,7 +158,7 @@ export function DemoStagePage() {
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
-        className="apple-chrome relative z-30 flex h-14 shrink-0 items-center gap-3 border-b-[0.5px] px-4"
+        className="apple-chrome relative z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b-[0.5px] px-4 py-1.5"
         style={{ borderColor: "var(--separator)" }}
       >
         <h1 className="type-headline">SAPA Demo Stage</h1>
@@ -168,6 +193,7 @@ export function DemoStagePage() {
           </select>
         </label>
         <div className="ml-auto flex items-center gap-2">
+          <ScenarioMenu onApplied={showScenario} />
           <AppleButton
             size="sm"
             variant={panelOpen ? "primary" : "secondary"}
