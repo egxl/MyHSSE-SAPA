@@ -37,6 +37,15 @@ const decisionFeedback: Record<AppealDecision, string> = {
 const pendingAppeal = (appeal: DashboardAppeal) => appeal.hsseDecision === "pending" ||
   (appeal.hsseDecision === "escalated" && appeal.scDecision === "pending");
 
+/** "Andi Wijaya · MH-27-06219 · HP/headset di zona alat · Blok C3", falling back to IDs if a join is missing. */
+function appealSubtitle(appeal: DashboardAppeal): string {
+  const who = appeal.worker?.name
+    ? `${appeal.worker.name}${appeal.worker.myhsseId ? ` · ${appeal.worker.myhsseId}` : ""}`
+    : `Pekerja ${appeal.userId}`;
+  const what = appeal.report?.category ? reportCategoryLabel(appeal.report.category) : `Laporan ${appeal.sanction.reportId}`;
+  return [who, what, appeal.report?.zoneName].filter(Boolean).join(" · ");
+}
+
 export function DashboardCsmsLeaderboard({ coachingThreshold }: { coachingThreshold?: number }) {
   const leaderboard = usePointsLeaderboard(true, DASHBOARD_POLL_MS);
   const companies = leaderboard.data?.companies;
@@ -214,7 +223,7 @@ function AppealQueue({ reviewerId, isHsse }: { reviewerId: string; isHsse: boole
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="type-headline">{sanctionLabels[appeal.sanction.level]}{appeal.sanction.blockDays !== null ? ` · ${appeal.sanction.blockDays} hari` : ""}</h3>
-                  <p className="type-footnote text-[var(--text-secondary)]">Banding {appeal.id} · Pekerja {appeal.userId} · Laporan {appeal.sanction.reportId}</p>
+                  <p className="type-footnote text-[var(--text-secondary)]">{appealSubtitle(appeal)}</p>
                 </div>
                 <span className={`type-footnote font-semibold ${overdue ? "text-[var(--k3-danger)]" : "text-[var(--k3-warn)]"}`}>
                   {overdue ? "Tenggat terlewati" : <span role="timer" className="apple-tabular">Sisa {timeLeft}</span>}

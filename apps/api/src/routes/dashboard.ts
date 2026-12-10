@@ -37,12 +37,14 @@ dashboardRoutes.get("/overview", requireAuth(["gate", "hsse", "safety_committee"
       lte(inductionSessions.activatedAt, nowIso), gt(inductionSessions.expiresAt, nowIso),
     )).groupBy(inductionSessions.userId).as("active_workers");
 
-  // Group each active worker under their latest ping during this induction session.
+  // Group each active worker under their latest ping during this induction session. The outer
+  // columns are written out with their alias: drizzle renders `${activeWorkers.userId}` as a bare
+  // "user_id", which here resolves to zone_presence.user_id and matched every worker's pings.
   const latestPresence = db.select({
     zoneId: sql<string | null>`(
       select ${zonePresence.zoneId} from ${zonePresence}
-      where ${zonePresence.userId} = ${activeWorkers.userId}
-        and ${zonePresence.recordedAt} between ${activeWorkers.activatedAt} and ${nowIso}
+      where ${zonePresence.userId} = "active_workers"."user_id"
+        and ${zonePresence.recordedAt} between "active_workers"."active_since" and ${nowIso}
       order by ${zonePresence.recordedAt} desc, ${zonePresence.id} desc
       limit 1
     )`.as("latest_zone_id"),

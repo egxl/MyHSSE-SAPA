@@ -80,9 +80,23 @@ describe("Showcase demo data and dashboard trends", () => {
     const hottest = [...overview.heatmapZones].sort((a, b) => b.reports7d - a.reports7d).slice(0, 2);
     expect(hottest.map(({ zoneId }) => zoneId).sort()).toEqual(["zone-blok-c3", "zone-lapangan-c"]);
     expect(overview.incidentChronologies90d).toHaveLength(5);
+    // Each worker counts in the zone of their own latest ping, so people spread over the terminal.
+    const density = overview.heatmapZones.map(({ density }) => density);
+    expect(density.reduce((a, b) => a + b, 0)).toBe(overview.kpis.workersInArea);
+    expect(density.filter((workers) => workers > 0).length).toBeGreaterThanOrEqual(4);
+    const busiest = [...overview.heatmapZones].sort((a, b) => b.density - a.density).slice(0, 2);
+    expect(busiest.map(({ zoneId }) => zoneId).sort()).toEqual(["zone-blok-c3", "zone-lapangan-c"]);
 
-    const gate = await get<{ items: unknown[] }>("/api/induction/gate-queue", "GATE-01");
+    const gate = await get<{ items: Array<{ createdAt: string }> }>("/api/induction/gate-queue", "GATE-01");
     expect(gate.items).toHaveLength(2);
+    // Gate items were sent minutes ago, not hours (the SLA timer reads as live).
+    for (const { createdAt } of gate.items) {
+      expect(Date.now() - Date.parse(createdAt)).toBeLessThan(5 * 60 * 1000);
+    }
+
+    // Andi's block ends in the future (seed timestamps are clamped to now unless meant to lie ahead).
+    const andi = await get<{ sanctions: Array<{ blockedUntil: string | null }> }>("/api/sanctions/my", "MH-27-06219");
+    expect(Date.parse(andi.sanctions[0]?.blockedUntil ?? "")).toBeGreaterThan(Date.now() + 24 * 60 * 60 * 1000);
 
     const appeals = await get<{ appeals?: unknown[]; items?: unknown[] }>("/api/sanctions/appeals", "SC-01");
     expect((appeals.appeals ?? appeals.items ?? []).length).toBeGreaterThanOrEqual(1);

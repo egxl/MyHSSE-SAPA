@@ -571,6 +571,8 @@ export interface MySanction extends SanctionDetails {
 
 export interface DashboardAppeal extends SanctionAppeal {
   sanction: SanctionDetails;
+  worker?: { name: string | null; myhsseId: string | null };
+  report?: { category: ReportCategory | null; zoneName: string | null };
 }
 
 export interface DashboardInductionModule {

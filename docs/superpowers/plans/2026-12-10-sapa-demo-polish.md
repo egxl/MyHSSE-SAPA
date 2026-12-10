@@ -181,7 +181,7 @@ Each phase can be shown on its own.
 | 3 | Visual design (section 4), B9, B11 (done 2026-12-10; B11 uses drawn canvas scenes, not stock photos) | Medium |
 | 4 | Motion M1–M7 (done 2026-12-10; hold-to-confirm fill uses motion, not a CSS transition) | Medium |
 | 5 | 3D terminal map (option A + B fallback), dashboard code-split (done 2026-12-10; 3D chunk is 260 kB gzip, over the 150–200 kB estimate; `?map=flat` forces the CSS map) | Large |
-| 6 | Rehearsal pass: run the demo script on a phone and a laptop; cover the flows the audit missed | Small |
+| 6 | Rehearsal pass: run the demo script on a phone and a laptop; cover the flows the audit missed (done 2026-12-10; findings in section 9) | Small |
 
 Order rationale: phases 1–2 remove most of the "empty" feeling at low risk. Phase 5 is the biggest wow and the
 biggest risk, so it comes after the demo already works well without it.
@@ -193,3 +193,32 @@ biggest risk, so it comes after the demo already works well without it.
 2. B2: name picker (name + MyHSSE ID). Builder's default, not yet confirmed by the user.
 3. Showcase seed: runs wherever `/api/sim/reset` runs, so it reaches the deployed Worker on the next reset. Builder's
    default, not yet confirmed by the user.
+
+## 9. Rehearsal findings (Phase 6)
+
+Run on 2026-12-10 against local `wrangler dev` + Vite: phone at 375×812, laptop dashboard at 1280×800.
+
+Passed as scripted: Joko F1 → F2a (verdict card) → F2b quiz → Beranda at 175 points; Lapor with the name picker;
+hold-to-send Stop Work and its confirmation card; Peringkat podium; Info K3.
+
+Covered for the first time, all working after the fixes below: Gate review queue (`ragu`), photo review and
+approval; Andi's appeal → HSSE escalates → Safety Committee accepts → Andi unblocked; weather note publishing; the
+induction module approval; walking lock, headset warning and end of shift from the simulator.
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| R1 | The simulator's "Ragu" and "Tidak lengkap" presets were ignored whenever the photo was simulated, so the Gate queue could not be shown without a camera. | The preset always decides the simulated AI outcome (F1 and F2a). The default stays `lolos`, and Reset Demo restores it. |
+| R2 | The heat map put every active worker in one zone (all 28 in Gate 1). The latest-ping subquery used a bare `"user_id"`, which matched `zone_presence` itself. | Qualify the outer columns (`"active_workers"."user_id"`); test added. Live presence also uses fixed quotas, so Lapangan C and Blok C3 are always the busiest. |
+| R3 | Andi's block ended at the moment of reset, and appeal deadlines were "now": the seed clamped future times to now. | Block end and appeal deadlines are written as future times; test added. |
+| R4 | Seeded Gate review items were hours old, so the SLA timer read "431:13 / 05:00". | Review items are 2–4 minutes old after reset; waits over an hour show as "7j 11m". |
+| R5 | Appeal cards showed internal IDs ("Banding 3eba… · Pekerja user-andi"). | Cards show name, MyHSSE ID, category and zone. |
+| R6 | The HSSE report queue asked for a user ID ("Contoh: user-andi"). | Same name + MyHSSE ID picker as the phone. |
+
+Left as is, for the presenter to know:
+
+- The Safety Committee's "Kirim ke HSSE untuk disetujui" is a `mailto:` link: clicking it opens the laptop's mail app.
+- The simulator preset is kept in the browser, not in the database. After showing "Ragu", use the sheet's Reset Demo
+  (or pick "Lolos") before the next F2a.
+- The phone and the dashboard must run in different browsers or devices: the demo session is one cookie, so a role
+  switch in one tab changes the other.
+- Not checked: the offline queue, real camera capture, and reduced motion on a real device.

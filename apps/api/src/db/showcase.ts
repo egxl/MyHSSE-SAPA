@@ -90,6 +90,9 @@ const ZONE_WEIGHTS: Array<[string, number]> = [
 ];
 // Where people stand right now (density), weighted the same way plus the gates and rest area.
 const PRESENCE_WEIGHTS: Array<[string, number]> = [...ZONE_WEIGHTS, ["zone-istirahat", 2]];
+// Live density uses fixed quotas, not draws, so Lapangan C and Blok C3 are the busiest zones after
+// every reset. Hot zones first, so extra workers beyond one full round land there too.
+const PRESENCE_SLOTS: string[] = PRESENCE_WEIGHTS.flatMap(([zone, weight]) => Array<string>(weight).fill(zone));
 // Older history is spread evenly, so the hot zones trend "up" in the last 30 days.
 const OLD_ZONE_WEIGHTS: Array<[string, number]> = ZONE_WEIGHTS.map(([zone]) => [zone, 1]);
 
@@ -210,6 +213,8 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
   const random = createRandom(20261210);
   const nowMs = now.getTime();
   const iso = (ms: number) => new Date(Math.min(ms, nowMs)).toISOString();
+  // Deadlines and block ends lie ahead of now; `iso` would clamp them to the reset moment.
+  const isoAhead = (ms: number) => new Date(ms).toISOString();
   const todayStartMs = startOfJakartaDayMs(nowMs);
   const elapsedTodayMs = nowMs - todayStartMs;
   const pinHash = await hashPin(DEMO_DEFAULT_PIN);
@@ -305,6 +310,7 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
     };
   };
 
+  let presenceIndex = 0;
   for (const worker of workers) {
     // Previous 6 days: most workers came in most days; ended their shift and earned the
     // induction (+10) and usually the focus mission (+5).
@@ -339,7 +345,11 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
 
     // Today.
     if (worker.today === "none") continue;
-    const checkMs = earlierToday(worker.today === "active" ? 20 * MINUTE_MS : 3 * MINUTE_MS);
+    // Gate review items were sent minutes ago, so the queue looks live (inside or near the 5-minute SLA)
+    // rather than hours overdue.
+    const checkMs = worker.today === "review"
+      ? nowMs - random.between(2 * MINUTE_MS, 4 * MINUTE_MS)
+      : earlierToday(worker.today === "active" ? 20 * MINUTE_MS : 3 * MINUTE_MS);
     const outcome = worker.today === "review" ? "review" : worker.today === "incomplete" ? "incomplete" : "passed";
     const checkId = `sc-ppe-${worker.id}-0`;
     ppeRows.push({
@@ -360,7 +370,7 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
       addPoints(worker.id, "induction", 10, activatedMs, sessionId);
       // Latest GPS ping, after activation: this is what the heat map's "Kepadatan orang" counts.
       presenceRows.push({
-        id: `sc-zp-${worker.id}`, userId: worker.id, zoneId: random.weighted(PRESENCE_WEIGHTS),
+        id: `sc-zp-${worker.id}`, userId: worker.id, zoneId: PRESENCE_SLOTS[presenceIndex++ % PRESENCE_SLOTS.length]!,
         recordedAt: iso(random.between(activatedMs + MINUTE_MS, nowMs - 30 * 1000)),
       });
     } else {
@@ -510,7 +520,7 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
     db.insert(schema.sanctions).values([
       {
         id: "sanction-showcase-andi", userId: "user-andi", reportId: "report-showcase-andi-phone",
-        severity: "medium", level: "3_temp_block", blockDays: 3, blockedUntil: iso(nowMs + 2 * DAY_MS), status: "active",
+        severity: "medium", level: "3_temp_block", blockDays: 3, blockedUntil: isoAhead(nowMs + 2 * DAY_MS), status: "active",
       },
       {
         id: "sc-sanction-hsse", userId: "user-sc-10033", reportId: "sc-rep-sanction-hsse",
@@ -526,14 +536,14 @@ export async function seedShowcaseData(db: Db, now: Date = new Date()): Promise<
         id: "sc-appeal-hsse", sanctionId: "sc-sanction-hsse", userId: "user-sc-10033",
         reason: "Rompi saya robek tersangkut lashing bar dan sedang saya ganti di pos, bukan sengaja tidak dipakai.",
         evidencePhotoRef: null, witnessNote: "Mandor regu B melihat rompi robek pukul 09.10.",
-        deadlineAt: iso(nowMs + 66 * HOUR_MS), hsseDecision: "pending", scDecision: "pending", decidedAt: null,
+        deadlineAt: isoAhead(nowMs + 66 * HOUR_MS), hsseDecision: "pending", scDecision: "pending", decidedAt: null,
       },
       {
         id: "sc-appeal-sc", sanctionId: "sc-sanction-sc", userId: "user-sc-10035",
         reason: "Jalur pejalan kaki di Dermaga A tertutup tumpukan material, saya diarahkan pengawas lewat sisi lajur.",
         evidencePhotoRef: null, witnessNote: "Pengawas dermaga shift pagi.",
         // Shown as escalated: HSSE passed it to the Safety Committee before its deadline.
-        deadlineAt: iso(nowMs + 12 * HOUR_MS), hsseDecision: "escalated", scDecision: "pending", decidedAt: null,
+        deadlineAt: isoAhead(nowMs + 12 * HOUR_MS), hsseDecision: "escalated", scDecision: "pending", decidedAt: null,
       },
     ]),
     ...chunkedInserts(db, schema.incidents90d, INCIDENTS.map((incident, index) => ({

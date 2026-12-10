@@ -78,7 +78,10 @@ function formatElapsedSla(createdAt: string, nowMs: number): {
     : Math.max(0, Math.floor((nowMs - createdMs) / 1000));
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
-  const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  // Past an hour, mm:ss reads as noise ("431:13"); show hours and minutes instead.
+  const formatted = mins >= 60
+    ? `${Math.floor(mins / 60)}j ${String(mins % 60).padStart(2, "0")}m`
+    : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   const overdue = elapsedSec > SLA_TARGET_SEC;
   const tone: "safe" | "warn" | "danger" = overdue
     ? "danger"

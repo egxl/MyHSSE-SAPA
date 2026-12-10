@@ -17,7 +17,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
+import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useReportTargets } from "../lib/api";
 import { AnimatePresence } from "motion/react";
 import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox, QueueItem } from "../ui/primitives";
 
@@ -158,6 +158,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
   const [photoModal, setPhotoModal] = useState<PhotoModalState | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const { data: reportTargets } = useReportTargets();
 
   const queueQuery = useQuery({
     queryKey: REPORT_QUEUE_QUERY_KEY,
@@ -324,12 +325,6 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
           </div>
         </div>
       </GlassCard>
-
-      <datalist id="hsse-report-targets">
-        <option value="user-joko">Joko S. (MH-27-04812)</option>
-        <option value="user-budi">Budi Santoso (MH-27-05104)</option>
-        <option value="user-andi">Andi Wijaya (MH-27-06219)</option>
-      </datalist>
 
       {feedback ? (
         <div
@@ -547,12 +542,9 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <label className="block text-xs font-semibold">
-                    Pelanggar (ID pengguna, opsional)
-                    <input
-                      type="text"
-                      list="hsse-report-targets"
+                    Pelanggar (opsional)
+                    <select
                       className={FIELD_CLASS}
-                      placeholder="Contoh: user-andi"
                       disabled={isValidatingThis}
                       value={draft.reportedTargetUserId}
                       onChange={(e) =>
@@ -560,7 +552,14 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                           reportedTargetUserId: e.target.value,
                         })
                       }
-                    />
+                    >
+                      <option value="">Tidak diketahui</option>
+                      {reportTargets?.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.name} · {target.myhsseId}
+                        </option>
+                      ))}
+                    </select>
                   </label>
 
                   <label className="block text-xs font-semibold">

@@ -38,7 +38,6 @@ export function F1RegistrationPage() {
   const [lookupId, setLookupId] = useState("");
   const [lookupData, setLookupData] = useState<LookupResponse | null>(null);
   const [facePhoto, setFacePhoto] = useState<string | null>(null);
-  const [facePhotoSimulated, setFacePhotoSimulated] = useState(false);
   const [uuPdpConsent, setUuPdpConsent] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null);
 
@@ -119,7 +118,7 @@ export function F1RegistrationPage() {
     if (!uuPdpConsent || !facePhoto) {
       return;
     }
-    const simPassed = facePhotoSimulated || preset === "lolos";
+    const simPassed = preset === "lolos";
     verifyMutation.mutate({
       uuPdpConsent: true,
       livenessPassed: IS_DEMO_SIM_ENABLED ? simPassed : true,
@@ -240,13 +239,11 @@ export function F1RegistrationPage() {
             hint="Instruksi: kedip, lalu toleh"
             facingMode="user"
             value={facePhoto}
-            onCapture={(url, meta) => {
+            onCapture={(url) => {
               setFacePhoto(url);
-              setFacePhotoSimulated(Boolean(meta?.simulated));
             }}
             onClear={() => {
               setFacePhoto(null);
-              setFacePhotoSimulated(false);
             }}
             simulationLabel="F1 Liveness Wajah"
             disabled={verifyMutation.isPending}
