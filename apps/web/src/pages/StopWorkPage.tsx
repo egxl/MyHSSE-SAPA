@@ -4,6 +4,7 @@ import { StopWorkHazardTypeSchema, type StopWorkHazardType } from "@sapa/shared"
 import { AlertTriangle, CheckCircle2, MapPin, Radio, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
 import { HoldToConfirmButton } from "../components/HoldToConfirmButton";
+import { MiniMap } from "../components/terminalMap/LazyMiniMap";
 import { apiFetch, DASHBOARD_POLL_MS, useSimState, useZones, type StopWorkSummary } from "../lib/api";
 import { invalidateFieldActions, submitFieldAction } from "../lib/offlineQueue";
 import { AppleButton, EASE_OUT, GlassCard, SectionHeader } from "../ui/primitives";
@@ -179,6 +180,8 @@ export function StopWorkPage() {
         <AlertTriangle aria-hidden="true" className="h-5 w-5 shrink-0" />
         Hentikan pekerjaan bila ada bahaya yang mengancam jiwa
       </div>
+
+      <MiniMap height={140} />
 
       <form className="space-y-5" onSubmit={(event) => event.preventDefault()}>
         <fieldset disabled={submit.isPending}>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ReportCategorySchema, type ReportCategory } from "@sapa/shared";
 import { CameraCapture } from "../components/CameraCapture";
+import { MiniMap } from "../components/terminalMap/LazyMiniMap";
 import { ApiError, useReportTargets, useSimState, useZones } from "../lib/api";
 import { invalidateFieldActions, submitFieldAction } from "../lib/offlineQueue";
 import { AppleButton, FIELD_CLASS, GlassCard, SegmentedControl } from "../ui/primitives";
@@ -91,6 +92,8 @@ export function LaporPage() {
         <h1 className="type-large-title">Tegur / Lapor</h1>
         <p className="mt-1 type-subhead text-[var(--text-secondary)]">Isi laporan di tempat aman.</p>
       </header>
+
+      <MiniMap height={140} />
 
       <GlassCard>
         <form className="space-y-4" onSubmit={handleSubmit}>
