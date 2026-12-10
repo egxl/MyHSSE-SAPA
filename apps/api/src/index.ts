@@ -18,6 +18,8 @@ export type Env = {
   SESSION_SECRET: string;
   ENABLE_DEMO_SIM: string;
   BMKG_FORECAST_URL?: string;
+  /** When set, sim + demo-switch + X-Demo-As require a matching X-Demo-Key header. */
+  DEMO_PRESENTER_KEY?: string;
 };
 
 export function getSessionSecret(

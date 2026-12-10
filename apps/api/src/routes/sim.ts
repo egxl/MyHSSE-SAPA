@@ -3,8 +3,11 @@ import { createD1 } from "../db";
 import { seedDemoDatabase } from "../db/seed";
 import { seedShowcaseData } from "../db/showcase";
 import type { Env } from "../index";
+import { presenterGuard } from "../middleware/demo";
 
 export const simRoutes = new Hono<{ Bindings: Env }>();
+
+simRoutes.use("*", presenterGuard);
 
 simRoutes.post("/reset", async (c) => {
   if (c.env.ENABLE_DEMO_SIM !== "true") {

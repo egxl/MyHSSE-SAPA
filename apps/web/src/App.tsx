@@ -1,5 +1,6 @@
 ﻿import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { DemoKeyPrompt } from "./components/demo/DemoKeyPrompt";
 import { BerandaPage } from "./pages/BerandaPage";
 import { BlockedAppealPage } from "./pages/BlockedAppealPage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
@@ -28,6 +29,8 @@ function RouteLoading() {
 
 export function App() {
   return (
+    <>
+    <DemoKeyPrompt />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
@@ -68,5 +71,6 @@ export function App() {
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
+    </>
   );
 }

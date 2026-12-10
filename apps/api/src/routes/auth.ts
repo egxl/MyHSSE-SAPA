@@ -11,6 +11,7 @@ import {
   signSessionCookie,
 } from "../lib/session";
 import { requireAuth, toPublicUser, type AuthEnv } from "../middleware/auth";
+import { requirePresenter } from "../middleware/demo";
 
 interface LoginBody {
   myhsseId: string;
@@ -73,7 +74,7 @@ function isHttpsRequest(c: Context<AuthEnv>): boolean {
   }
 }
 
-async function issueSessionCookie(
+export async function issueSessionCookie(
   c: Context<AuthEnv>,
   userRow: typeof schema.users.$inferSelect,
 ): Promise<void> {
@@ -139,6 +140,8 @@ authRoutes.post("/demo-switch", async (c) => {
   if (c.env.ENABLE_DEMO_SIM !== "true") {
     return c.json({ error: "DEMO_SIM_DISABLED" }, 403);
   }
+  const denied = requirePresenter(c);
+  if (denied) return denied;
 
   const input = parseDemoSwitchBody(await readJsonBody(c));
   if (!input) {
