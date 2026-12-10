@@ -14,6 +14,8 @@ import type {
   UserRole,
   WeatherTemplateKey,
 } from "@sapa/shared";
+import { getDemoAs } from "./demoIdentity";
+import { broadcastChanged, shouldBroadcast } from "./demoSync";
 
 /**
  * Enables the demo simulator UI in local Vite dev or when `VITE_ENABLE_DEMO_SIM="true"`.
@@ -81,6 +83,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (demoKey && !headers.has("X-Demo-Key")) {
     headers.set("X-Demo-Key", demoKey);
   }
+  const demoAs = getDemoAs();
+  if (demoAs && !headers.has("X-Demo-As")) {
+    headers.set("X-Demo-As", demoAs);
+  }
   const hasBody = init.body !== undefined && init.body !== null;
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
 
@@ -118,6 +124,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
     throw new ApiError(response.status, code, message, parsed);
   }
+
+  const changed = shouldBroadcast(path, init.method, true);
+  if (changed) broadcastChanged({ reset: changed.reset });
 
   return parsed as T;
 }
@@ -342,7 +351,7 @@ export function useDemoReset() {
   });
 }
 
-const DEMO_RESET_EVENT = "sapa:demo-reset";
+export const DEMO_RESET_EVENT = "sapa:demo-reset";
 
 /**
  * Counter that increases after every successful demo reset, from any button that triggers it.

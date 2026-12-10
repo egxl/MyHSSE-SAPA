@@ -1,0 +1,77 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { EmbedMessage } from "./EmbedBridge";
+
+export interface StagePaneHandle {
+  /** Client-side navigate inside the iframe (no reload). Queued until the pane reports ready. */
+  navigate(path: string): void;
+}
+
+export interface StagePaneProps {
+  /** Initial path, for example "/worker". */
+  path: string;
+  /** myhsseId the pane acts as. Changing it reloads the iframe. */
+  as: string;
+  title: string;
+  /** Bumped to force a reload (after reset). */
+  reloadKey?: number;
+}
+
+export function buildPaneSrc(path: string, as: string): string {
+  const joiner = path.includes("?") ? "&" : "?";
+  return `${path}${joiner}as=${encodeURIComponent(as)}&embed=1`;
+}
+
+/** Same-origin iframe controlled through the `sapa-navigate` / `sapa-ready` postMessage protocol. */
+export const StagePane = forwardRef<StagePaneHandle, StagePaneProps>(function StagePane(
+  { path, as, title, reloadKey = 0 },
+  ref,
+) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const readyRef = useRef(false);
+  const pendingRef = useRef<string | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    navigate(next) {
+      if (!readyRef.current) {
+        pendingRef.current = next;
+        return;
+      }
+      frameRef.current?.contentWindow?.postMessage(
+        { type: "sapa-navigate", path: next } satisfies EmbedMessage,
+        window.location.origin,
+      );
+    },
+  }));
+
+  useEffect(() => {
+    readyRef.current = false;
+  }, [as, reloadKey]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent<EmbedMessage>) => {
+      if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow) return;
+      if (event.data?.type !== "sapa-ready") return;
+      readyRef.current = true;
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      if (pending) {
+        frameRef.current?.contentWindow?.postMessage(
+          { type: "sapa-navigate", path: pending } satisfies EmbedMessage,
+          window.location.origin,
+        );
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  return (
+    <iframe
+      key={`${as}:${reloadKey}`}
+      ref={frameRef}
+      title={title}
+      src={buildPaneSrc(path, as)}
+      className="h-full w-full border-0 bg-[var(--bg-canvas)]"
+    />
+  );
+});

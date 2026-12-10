@@ -49,6 +49,35 @@ describe("Demo kit", () => {
     );
   }
 
+  describe("X-Demo-As", () => {
+    async function me(headers: Record<string, string>, e: Env = env) {
+      return app.request("/api/auth/me", { headers }, e);
+    }
+
+    it("resolves the named user without a cookie", async () => {
+      const res = await me({ "X-Demo-As": "HSSE-01" });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { user: { myhsseId: string } }).user.myhsseId).toBe("HSSE-01");
+      const other = await me({ "X-Demo-As": "MH-27-04812" });
+      expect(((await other.json()) as { user: { myhsseId: string } }).user.myhsseId).toBe("MH-27-04812");
+    });
+
+    it("is ignored when the sim flag is off", async () => {
+      const res = await me({ "X-Demo-As": "HSSE-01" }, { ...env, ENABLE_DEMO_SIM: "false" });
+      expect(res.status).toBe(401);
+    });
+
+    it("is ignored without the presenter key when one is configured", async () => {
+      const keyed = { ...env, DEMO_PRESENTER_KEY: KEY };
+      expect((await me({ "X-Demo-As": "HSSE-01" }, keyed)).status).toBe(401);
+      expect((await me({ "X-Demo-As": "HSSE-01", "X-Demo-Key": KEY }, keyed)).status).toBe(200);
+    });
+
+    it("401s for an unknown id", async () => {
+      expect((await me({ "X-Demo-As": "NOPE-99" })).status).toBe(401);
+    });
+  });
+
   describe("presenter key guard", () => {
     it("leaves sim + demo-switch open when no key is configured", async () => {
       expect((await post("/api/sim/reset")).status).toBe(200);

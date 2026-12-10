@@ -12,6 +12,7 @@ import {
   useDemoSwitch,
   useLogout,
 } from "../lib/api";
+import { isEmbedded } from "../lib/demoIdentity";
 import { ConfirmResetButton } from "../components/ConfirmResetButton";
 import { SimulatorSheet } from "../components/SimulatorSheet";
 import { AppleButton, SegmentedControl, StatusLabel, ThemeToggle } from "../ui/primitives";
@@ -77,7 +78,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {IS_DEMO_SIM_ENABLED ? (
+            {IS_DEMO_SIM_ENABLED && !isEmbedded() ? (
               <>
                 <AppleButton
                   variant="secondary"
@@ -151,7 +152,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
             ) : null}
 
             <ThemeToggle />
-            {user ? (
+            {user && !isEmbedded() ? (
               <button
                 type="button"
                 disabled={logout.isPending}
@@ -176,7 +177,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
         <div key={`${user?.id ?? "anon"}:${demoGeneration}`} className="space-y-8">{children ?? <Outlet />}</div>
       </main>
 
-      {IS_DEMO_SIM_ENABLED ? (
+      {IS_DEMO_SIM_ENABLED && !isEmbedded() ? (
         <SimulatorSheet
           open={simOpen}
           onOpenChange={setSimOpen}
