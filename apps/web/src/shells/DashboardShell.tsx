@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { APP_NAME, type UserRole } from "@sapa/shared";
-import { Check, LogOut, RotateCcw, SlidersHorizontal, Smartphone } from "lucide-react";
+import { LogOut, SlidersHorizontal, Smartphone } from "lucide-react";
 import {
   getLastWorkerMyhsseId,
   getPostLoginRoute,
   IS_DEMO_SIM_ENABLED,
   useCurrentUser,
+  useDemoGeneration,
   useDemoReset,
   useDemoSwitch,
   useLogout,
 } from "../lib/api";
+import { ConfirmResetButton } from "../components/ConfirmResetButton";
 import { SimulatorSheet } from "../components/SimulatorSheet";
 import { AppleButton, SegmentedControl, StatusLabel, ThemeToggle } from "../ui/primitives";
 
@@ -36,6 +38,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
   const logout = useLogout();
   const [simOpen, setSimOpen] = useState(false);
   const [justReset, setJustReset] = useState(false);
+  const demoGeneration = useDemoGeneration();
 
   const handleResetDemo = () => {
     demoReset.mutate(undefined, {
@@ -48,7 +51,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
 
   return (
     <div
-      className="min-h-dvh flex flex-col"
+      className="canvas-glow min-h-dvh flex flex-col"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
@@ -139,24 +142,11 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
                   <span className="hidden sm:inline">Simulator</span>
                 </AppleButton>
 
-                <AppleButton
-                  variant="secondary"
-                  size="sm"
+                <ConfirmResetButton
                   loading={demoReset.isPending}
-                  onClick={handleResetDemo}
-                >
-                  {justReset ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" style={{ color: "var(--k3-safe)" }} />
-                      <span>Direset</span>
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Reset Demo</span>
-                    </>
-                  )}
-                </AppleButton>
+                  done={justReset}
+                  onConfirm={handleResetDemo}
+                />
               </>
             ) : null}
 
@@ -182,7 +172,8 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="space-y-8">{children ?? <Outlet />}</div>
+        {/* Remount panels on reset or account switch so their local success messages don't carry over. */}
+        <div key={`${user?.id ?? "anon"}:${demoGeneration}`} className="space-y-8">{children ?? <Outlet />}</div>
       </main>
 
       {IS_DEMO_SIM_ENABLED ? (

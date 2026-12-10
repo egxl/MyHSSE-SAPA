@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { createD1, schema } from "../db";
 import { DEMO_DEFAULT_PIN, seedDemoDatabase } from "../db/seed";
+import { seedShowcaseData } from "../db/showcase";
 import app, { type Env } from "../index";
 
 const migrationSqlFiles = Object.entries(
@@ -1057,6 +1058,55 @@ describe("Slice 2 Task 3: F4 Tegur & Lapor API (/api/reports)", () => {
     expect(anonRetryRes.status).toBe(200);
     const anonRetryBody = (await anonRetryRes.json()) as { deduplicated: boolean };
     expect(anonRetryBody.deduplicated).toBe(true);
+  });
+
+  it("lists report targets without the reporter and accepts a MyHSSE ID as the violator", async () => {
+    const budiCookie = await loginAs("MH-27-05104");
+
+    const targetsRes = await app.request("/api/reports/targets", { headers: { Cookie: budiCookie } }, baseEnv);
+    expect(targetsRes.status).toBe(200);
+    const { targets } = (await targetsRes.json()) as {
+      targets: Array<{ id: string; myhsseId: string; name: string; companyName: string | null }>;
+    };
+    expect(targets.map((target) => target.id).sort()).toEqual(["user-andi", "user-joko"]);
+    expect(targets).toContainEqual(expect.objectContaining({
+      id: "user-andi", myhsseId: "MH-27-06219", companyName: "Angkutan B",
+    }));
+
+    const createRes = await app.request(
+      "/api/reports",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: budiCookie },
+        body: JSON.stringify({
+          clientId: "client-myhsse-target",
+          zoneId: "zone-blok-c3",
+          category: "phone_headset",
+          incidentTime: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+          description: "Memakai headset di jalur RTG",
+          reportedTargetUserId: "mh-27-06219",
+        }),
+      },
+      baseEnv,
+    );
+    expect(createRes.status).toBe(201);
+    const { report } = (await createRes.json()) as { report: { reportedTargetUserId: string } };
+    expect(report.reportedTargetUserId).toBe("user-andi");
+  });
+
+  it("showcase seed gives blocked Andi an active sanction with its report", async () => {
+    await seedShowcaseData(createD1(baseEnv.DB));
+    const andiCookie = await loginAs("MH-27-06219");
+
+    const res = await app.request("/api/sanctions/my", { headers: { Cookie: andiCookie } }, baseEnv);
+    expect(res.status).toBe(200);
+    const { sanctions } = (await res.json()) as {
+      sanctions: Array<{ status: string; level: string; report: { category: string }; appeal: unknown }>;
+    };
+    expect(sanctions).toHaveLength(1);
+    expect(sanctions[0]).toMatchObject({
+      status: "active", level: "3_temp_block", report: { category: "phone_headset" }, appeal: null,
+    });
   });
 });
 

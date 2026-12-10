@@ -1,11 +1,12 @@
 import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ReportCategorySchema, type ReportCategory, type WeatherTemplateKey } from "@sapa/shared";
-import { CloudSun, MapPin } from "lucide-react";
+import { CloudSun, MapPin, ShieldCheck } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useCurrentUser, useSimState, useWeatherInfoK3, type WeatherInfoK3Response } from "../lib/api";
 import {
   AppleButton,
+  EmptyState,
   GlassCard,
   SEGMENTED_LIST_CLASS,
   SEGMENTED_TRIGGER_CLASS,
@@ -130,8 +131,13 @@ function ViolationsPanel({ violations, zoneId }: {
         />
       </div>
       {visible.length === 0 && (
-        <GlassCard className="type-subhead text-[var(--text-secondary)]">
-          {myZoneOnly ? "Belum ada pelanggaran tervalidasi di zona Anda." : "Belum ada pelanggaran tervalidasi dalam 7 hari terakhir."}
+        <GlassCard padding="none">
+          <EmptyState
+            icon={ShieldCheck}
+            tone="safe"
+            title={myZoneOnly ? "Zona Anda bersih" : "Tidak ada pelanggaran minggu ini"}
+            description={myZoneOnly ? "Belum ada pelanggaran tervalidasi di zona Anda." : "Belum ada pelanggaran tervalidasi dalam 7 hari terakhir."}
+          />
         </GlassCard>
       )}
       {visible.length > 0 && (

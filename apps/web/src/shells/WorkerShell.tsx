@@ -126,7 +126,7 @@ export function WorkerShell({
 
   return (
     <div
-      className="min-h-dvh flex flex-col"
+      className="canvas-glow min-h-dvh flex flex-col"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
@@ -283,6 +283,7 @@ export function WorkerShell({
                   key={tab.id}
                   type="button"
                   aria-disabled="true"
+                  aria-label={`${tab.label} (terkunci)`}
                   title={reason}
                   onClick={() => setLockedNotice(reason)}
                   className="relative flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-1 text-[0.625rem] font-medium opacity-45 cursor-not-allowed"

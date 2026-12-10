@@ -8,6 +8,10 @@
 :root {
   color-scheme: light;
 
+  /* Easing: ease-out for entrances and feedback, drawer for things sliding in from an edge. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   --font-sans: -apple-system, BlinkMacSystemFont, "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
 
   /* Surfaces (iOS grouped) */
@@ -41,6 +45,16 @@
   /* Segmented Control */
   --segmented-thumb: #FFFFFF;
   --segmented-thumb-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+
+  /* Tier colors (bronze / silver / gold / platinum) */
+  --tier-bronze: #A0602C;
+  --tier-silver: #6E7681;
+  --tier-gold: #A87900;
+  --tier-platinum: #2F7DA8;
+
+  /* Depth: card edge and a soft glow at the top of the page */
+  --card-highlight: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --canvas-glow: radial-gradient(120% 60% at 50% -10%, rgba(0, 82, 155, 0.1), transparent 70%);
 }
 
 :root[data-theme="dark"] {
@@ -71,6 +85,14 @@
 
   --segmented-thumb: #636366;
   --segmented-thumb-shadow: none;
+
+  --tier-bronze: #D98B4F;
+  --tier-silver: #B8C0CC;
+  --tier-gold: #FFD60A;
+  --tier-platinum: #7FD3F5;
+
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --canvas-glow: radial-gradient(120% 60% at 50% -10%, rgba(64, 156, 255, 0.16), transparent 70%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -102,6 +124,14 @@
 
     --segmented-thumb: #636366;
     --segmented-thumb-shadow: none;
+
+    --tier-bronze: #D98B4F;
+    --tier-silver: #B8C0CC;
+    --tier-gold: #FFD60A;
+    --tier-platinum: #7FD3F5;
+
+    --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --canvas-glow: radial-gradient(120% 60% at 50% -10%, rgba(64, 156, 255, 0.16), transparent 70%);
   }
 }
 
@@ -219,6 +249,18 @@ body {
   border-top: 0.5px solid var(--separator);
 }
 
+/* Soft tinted glow at the top of a page, so dark screens are not flat black. */
+.canvas-glow {
+  background-image: var(--canvas-glow);
+  background-repeat: no-repeat;
+}
+
+/* Soft tinted glow at the top of a page, so dark screens are not flat black. */
+.canvas-glow {
+  background-image: var(--canvas-glow);
+  background-repeat: no-repeat;
+}
+
 .apple-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -315,4 +357,32 @@ body {
   .apple-pressable:active:not(:disabled) {
     transform: none;
   }
+}
+
+/* Terminal map, CSS fallback (no WebGL or reduced motion). */
+.iso-tile {
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.22),
+    0 2px 0 rgba(0, 0, 0, 0.2),
+    0 3px 0 rgba(0, 0, 0, 0.18),
+    0 8px 14px rgba(0, 0, 0, 0.22);
+  transition: filter 150ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .iso-tile:hover { filter: brightness(1.08); }
+}
+.iso-beacon {
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+  border: 2px solid var(--k3-danger);
+  pointer-events: none;
+}
+.iso-beacon[data-status="cleared"] { border-color: var(--k3-warn); }
+@media (prefers-reduced-motion: no-preference) {
+  .iso-beacon[data-status="active"] { animation: iso-beacon-pulse 1.6s var(--ease-out) infinite; }
+}
+@keyframes iso-beacon-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--k3-danger) 60%, transparent); }
+  to { box-shadow: 0 0 0 16px transparent; }
 }

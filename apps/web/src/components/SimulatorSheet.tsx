@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, LogIn, RotateCcw, Shield, UserCheck, X } from "lucide-react";
+import { Check, LogIn, Shield, UserCheck, X } from "lucide-react";
+import { ConfirmResetButton } from "./ConfirmResetButton";
 import type { UserRole } from "@sapa/shared";
 import {
   getPostLoginRoute,
@@ -79,22 +80,22 @@ const AI_PRESET_OPTIONS: Array<{
 }> = [
   {
     id: "lolos",
-    label: "lolos",
-    badge: "passed",
+    label: "Lolos",
+    badge: "APD lengkap",
     description: "F1/F2a AI >= 0.75 · Semua APD lengkap",
     toneVar: "var(--k3-safe)",
   },
   {
     id: "ragu",
-    label: "ragu",
-    badge: "review",
+    label: "Ragu",
+    badge: "Cek Petugas Gate",
     description: "F1/F2a AI 0.45–0.74 · Masuk antrean Petugas Gate",
     toneVar: "var(--k3-warn)",
   },
   {
     id: "tidak_lengkap",
-    label: "tidak_lengkap",
-    badge: "incomplete",
+    label: "Tidak lengkap",
+    badge: "Foto ulang",
     description: "F1/F2a AI < 0.45 · Wajib foto ulang APD",
     toneVar: "var(--k3-danger)",
   },
@@ -389,21 +390,16 @@ export function SimulatorSheet({
 
           <div className="mt-5 flex items-center justify-between gap-2 pt-2">
             <div className="flex items-center gap-2">
-              <AppleButton
-                variant="secondary"
-                size="sm"
+              <ConfirmResetButton
                 loading={demoReset.isPending}
                 disabled={zoneExit.isPending}
-                onClick={() => demoReset.mutate(undefined, {
+                onConfirm={() => demoReset.mutate(undefined, {
                   onSuccess: () => {
                     resetSimState();
                     zoneExit.reset();
                   },
                 })}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Demo</span>
-              </AppleButton>
+              />
               <AppleButton
                 variant="ghost"
                 size="sm"

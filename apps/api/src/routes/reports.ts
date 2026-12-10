@@ -9,7 +9,7 @@ import {
   type CalibrationConfig,
   type ReportCategory,
 } from "@sapa/shared";
-import { and, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createD1, schema } from "../db";
 import { requireAuth, type AuthEnv } from "../middleware/auth";
@@ -86,7 +86,34 @@ function parseSanctionSeverity(value: unknown): { valid: boolean; value: Sanctio
   return { valid: false, value: null };
 }
 
+/**
+ * Matches a reported worker by internal user id or by the MyHSSE ID printed on their card.
+ */
+function targetUserMatch(input: string) {
+  return or(eq(schema.users.id, input), eq(schema.users.myhsseId, input.toUpperCase()));
+}
+
 export const reportRoutes = new Hono<AuthEnv>();
+
+/**
+ * Lists workers a reporter can name as the violator, for the report form's picker.
+ */
+reportRoutes.get("/targets", requireAuth(), async (c) => {
+  const db = createD1(c.env.DB);
+  const rows = await db
+    .select({
+      id: schema.users.id,
+      myhsseId: schema.users.myhsseId,
+      name: schema.users.name,
+      workerType: schema.users.workerType,
+      companyName: schema.companies.name,
+    })
+    .from(schema.users)
+    .leftJoin(schema.companies, eq(schema.companies.id, schema.users.companyId))
+    .where(and(eq(schema.users.role, "worker"), ne(schema.users.id, c.get("user").id)))
+    .orderBy(asc(schema.users.name));
+  return c.json({ targets: rows });
+});
 
 reportRoutes.post("/", requireAuth(), async (c) => {
   const user = c.get("user");
@@ -192,7 +219,7 @@ reportRoutes.post("/", requireAuth(), async (c) => {
     const targetUser = await db
       .select({ id: schema.users.id })
       .from(schema.users)
-      .where(eq(schema.users.id, targetId))
+      .where(targetUserMatch(targetId))
       .get();
     if (!targetUser) {
       return c.json({ error: "INVALID_TARGET_USER" }, 400);
@@ -550,7 +577,7 @@ reportRoutes.post("/:id/validate", requireAuth(["hsse"]), async (c) => {
     const targetUser = await db
       .select({ id: schema.users.id })
       .from(schema.users)
-      .where(eq(schema.users.id, targetId))
+      .where(targetUserMatch(targetId))
       .get();
     if (!targetUser) {
       return c.json({ error: "INVALID_TARGET_USER" }, 400);

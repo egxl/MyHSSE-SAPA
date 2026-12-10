@@ -1,7 +1,7 @@
-﻿import { Navigate, Route, Routes } from "react-router-dom";
+﻿import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { BerandaPage } from "./pages/BerandaPage";
 import { BlockedAppealPage } from "./pages/BlockedAppealPage";
-import { DashboardGateQueuePage } from "./pages/DashboardGateQueuePage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
 import { F2aPpeCheckPage } from "./pages/F2aPpeCheckPage";
 import { F2bBriefingQuizPage } from "./pages/F2bBriefingQuizPage";
@@ -10,8 +10,21 @@ import { LaporPage } from "./pages/LaporPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PeringkatPage } from "./pages/PeringkatPage";
 import { StopWorkPage } from "./pages/StopWorkPage";
-import { DashboardShell } from "./shells/DashboardShell";
 import { WorkerShell } from "./shells/WorkerShell";
+
+// The dashboard (and its 3D map chunk) is laptop-only: keep it out of the phone bundle.
+const DashboardShell = lazy(() => import("./shells/DashboardShell").then((m) => ({ default: m.DashboardShell })));
+const DashboardGateQueuePage = lazy(() =>
+  import("./pages/DashboardGateQueuePage").then((m) => ({ default: m.DashboardGateQueuePage })),
+);
+
+function RouteLoading() {
+  return (
+    <p role="status" className="grid min-h-dvh place-items-center type-footnote text-[var(--text-secondary)]">
+      Memuat dashboard…
+    </p>
+  );
+}
 
 export function App() {
   return (
@@ -34,8 +47,22 @@ export function App() {
         <Route path="stop-work" element={<StopWorkPage />} />
       </Route>
 
-      <Route path="/dashboard" element={<DashboardShell />}>
-        <Route index element={<DashboardGateQueuePage />} />
+      <Route
+        path="/dashboard"
+        element={
+          <Suspense fallback={<RouteLoading />}>
+            <DashboardShell />
+          </Suspense>
+        }
+      >
+        <Route
+          index
+          element={
+            <Suspense fallback={<RouteLoading />}>
+              <DashboardGateQueuePage />
+            </Suspense>
+          }
+        />
       </Route>
 
       <Route path="/" element={<Navigate to="/login" replace />} />

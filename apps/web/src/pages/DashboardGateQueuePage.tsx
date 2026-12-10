@@ -22,7 +22,8 @@ import { DashboardKpiStrip, DashboardWeatherPanel } from "../components/Dashboar
 import { DashboardReportQueuePanel } from "../components/DashboardReportQueuePanel";
 import { DashboardStopWorkBanner } from "../components/DashboardStopWorkBanner";
 import { ApiError, DASHBOARD_OVERVIEW_QUERY_KEY, DASHBOARD_POLL_MS, IS_DEMO_SIM_ENABLED, apiFetch, useCurrentUser, useDashboardCalibration, useDashboardOverview } from "../lib/api";
-import { AppleButton, GlassCard, PhotoLightbox } from "../ui/primitives";
+import { AnimatePresence } from "motion/react";
+import { AppleButton, GlassCard, PhotoLightbox, QueueItem } from "../ui/primitives";
 
 const SLA_TARGET_SEC = 5 * 60;
 const GATE_QUEUE_QUERY_KEY = ["induction", "gate-queue"] as const;
@@ -77,7 +78,10 @@ function formatElapsedSla(createdAt: string, nowMs: number): {
     : Math.max(0, Math.floor((nowMs - createdMs) / 1000));
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
-  const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  // Past an hour, mm:ss reads as noise ("431:13"); show hours and minutes instead.
+  const formatted = mins >= 60
+    ? `${Math.floor(mins / 60)}j ${String(mins % 60).padStart(2, "0")}m`
+    : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   const overdue = elapsedSec > SLA_TARGET_SEC;
   const tone: "safe" | "warn" | "danger" = overdue
     ? "danger"
@@ -311,12 +315,10 @@ export function DashboardGateQueuePage() {
 
       {overview.isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Memuat ringkasan Dashboard K3…</p>}
       {overview.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Ringkasan Dashboard K3 gagal diperbarui.</p>}
-      <DashboardKpiStrip kpis={overview.data?.kpis} />
+      <DashboardKpiStrip kpis={overview.data?.kpis} trends={overview.data?.trends7d} />
       <DashboardWeatherPanel key={`weather-${user.id}`} isHsse={isHsse} gustKnotsAlert={calibration?.gustKnotsAlert} />
-      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
-        <DashboardDangerZonePanel zones={overview.data?.dangerZones} chronology={overview.data?.incidentChronologies90d} />
-        <DashboardHeatmapPanel zones={overview.data?.heatmapZones} />
-      </div>
+      <DashboardHeatmapPanel zones={overview.data?.heatmapZones} dangerZones={overview.data?.dangerZones} />
+      <DashboardDangerZonePanel zones={overview.data?.dangerZones} chronology={overview.data?.incidentChronologies90d} />
 
       {canReviewQueue && (
       <section aria-label="Cek APD perlu ditinjau" className="space-y-5">
@@ -452,6 +454,7 @@ export function DashboardGateQueuePage() {
         </GlassCard>
       ) : (
         <div className="grid gap-4">
+          <AnimatePresence mode="popLayout" initial={false}>
           {items.map((item) => {
             const sla = formatElapsedSla(item.createdAt, nowMs);
             const slaFg =
@@ -463,7 +466,8 @@ export function DashboardGateQueuePage() {
             const isDecidingThis = activePendingCheckId === item.id;
 
             return (
-              <GlassCard key={item.id} padding="md" className="space-y-4">
+              <QueueItem key={item.id}>
+              <GlassCard padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-baseline gap-2">
@@ -569,8 +573,10 @@ export function DashboardGateQueuePage() {
                   </div>
                 </div>
               </GlassCard>
+              </QueueItem>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
 

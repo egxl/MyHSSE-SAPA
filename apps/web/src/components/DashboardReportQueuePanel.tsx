@@ -17,8 +17,9 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
-import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox } from "../ui/primitives";
+import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch, useReportTargets } from "../lib/api";
+import { AnimatePresence } from "motion/react";
+import { AppleButton, FIELD_CLASS, GlassCard, PhotoLightbox, QueueItem } from "../ui/primitives";
 
 const REPORT_QUEUE_POLL_MS = 2500;
 export const REPORT_QUEUE_QUERY_KEY = ["reports", "queue"] as const;
@@ -157,6 +158,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
   const [photoModal, setPhotoModal] = useState<PhotoModalState | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const { data: reportTargets } = useReportTargets();
 
   const queueQuery = useQuery({
     queryKey: REPORT_QUEUE_QUERY_KEY,
@@ -235,7 +237,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
       if (err instanceof ApiError && err.code === "INVALID_TARGET_USER") {
         setFeedback({
           tone: "danger",
-          text: "ID pelanggar tidak ditemukan. Periksa ID pengguna (mis. user-joko, user-budi, user-andi) atau kosongkan kolom.",
+          text: "ID pelanggar tidak ditemukan. Masukkan ID MyHSSE (mis. MH-27-06219) atau kosongkan kolom.",
         });
         return;
       }
@@ -323,12 +325,6 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
           </div>
         </div>
       </GlassCard>
-
-      <datalist id="hsse-report-targets">
-        <option value="user-joko">Joko S. (MH-27-04812)</option>
-        <option value="user-budi">Budi Santoso (MH-27-05104)</option>
-        <option value="user-andi">Andi Wijaya (MH-27-06219)</option>
-      </datalist>
 
       {feedback ? (
         <div
@@ -422,6 +418,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
         </GlassCard>
       ) : (
         <div className="grid gap-4">
+          <AnimatePresence mode="popLayout" initial={false}>
           {pendingGroups.map((group) => {
             const draft = getDraft(group);
             const isValidatingThis = activePendingGroupId === group.mergedGroupId;
@@ -429,7 +426,8 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
             const photoCount = group.reports.filter((r) => r.hasPhoto).length;
 
             return (
-              <GlassCard key={group.mergedGroupId} padding="md" className="space-y-4">
+              <QueueItem key={group.mergedGroupId}>
+              <GlassCard padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -544,12 +542,9 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <label className="block text-xs font-semibold">
-                    Pelanggar (ID pengguna, opsional)
-                    <input
-                      type="text"
-                      list="hsse-report-targets"
+                    Pelanggar (opsional)
+                    <select
                       className={FIELD_CLASS}
-                      placeholder="Contoh: user-andi"
                       disabled={isValidatingThis}
                       value={draft.reportedTargetUserId}
                       onChange={(e) =>
@@ -557,7 +552,14 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                           reportedTargetUserId: e.target.value,
                         })
                       }
-                    />
+                    >
+                      <option value="">Tidak diketahui</option>
+                      {reportTargets?.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.name} · {target.myhsseId}
+                        </option>
+                      ))}
+                    </select>
                   </label>
 
                   <label className="block text-xs font-semibold">
@@ -674,8 +676,10 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
                   </AppleButton>
                 </div>
               </GlassCard>
+              </QueueItem>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
 

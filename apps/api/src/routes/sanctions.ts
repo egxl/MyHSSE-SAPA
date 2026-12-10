@@ -117,12 +117,28 @@ sanctionRoutes.get("/appeals", requireAppealReviewer, async (c) => {
   const db = createD1(c.env.DB);
   const now = new Date();
   await escalateExpiredAppeals(db, now);
-  const rows = await db.select({ appeal: schema.appeals, sanction: schema.sanctions })
+  const rows = await db.select({
+    appeal: schema.appeals,
+    sanction: schema.sanctions,
+    workerName: schema.users.name,
+    workerMyhsseId: schema.users.myhsseId,
+    reportCategory: schema.reports.category,
+    zoneName: schema.zones.name,
+  })
     .from(schema.appeals)
     .innerJoin(schema.sanctions, eq(schema.sanctions.id, schema.appeals.sanctionId))
+    .leftJoin(schema.users, eq(schema.users.id, schema.appeals.userId))
+    .leftJoin(schema.reports, eq(schema.reports.id, schema.sanctions.reportId))
+    .leftJoin(schema.zones, eq(schema.zones.id, schema.reports.zoneId))
     .orderBy(schema.appeals.deadlineAt);
   return c.json({
-    appeals: rows.map(({ appeal, sanction }) => ({ ...publicAppeal(appeal, now), sanction })),
+    appeals: rows.map(({ appeal, sanction, workerName, workerMyhsseId, reportCategory, zoneName }) => ({
+      ...publicAppeal(appeal, now),
+      sanction,
+      // Names for the reviewer card, so it does not show internal IDs.
+      worker: { name: workerName, myhsseId: workerMyhsseId },
+      report: { category: reportCategory, zoneName },
+    })),
   });
 });
 

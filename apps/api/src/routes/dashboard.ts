@@ -9,6 +9,7 @@ const {
   reports, stopWorkEvents, users, zonePresence, zones,
 } = schema;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TREND_DAYS = 7;
 
 function percent(passed: number, total: number): number {
   return total === 0 ? 0 : Math.round(passed * 100 / total);
@@ -36,19 +37,24 @@ dashboardRoutes.get("/overview", requireAuth(["gate", "hsse", "safety_committee"
       lte(inductionSessions.activatedAt, nowIso), gt(inductionSessions.expiresAt, nowIso),
     )).groupBy(inductionSessions.userId).as("active_workers");
 
-  // Group each active worker under their latest ping during this induction session.
+  // Group each active worker under their latest ping during this induction session. The outer
+  // columns are written out with their alias: drizzle renders `${activeWorkers.userId}` as a bare
+  // "user_id", which here resolves to zone_presence.user_id and matched every worker's pings.
   const latestPresence = db.select({
     zoneId: sql<string | null>`(
       select ${zonePresence.zoneId} from ${zonePresence}
-      where ${zonePresence.userId} = ${activeWorkers.userId}
-        and ${zonePresence.recordedAt} between ${activeWorkers.activatedAt} and ${nowIso}
+      where ${zonePresence.userId} = "active_workers"."user_id"
+        and ${zonePresence.recordedAt} between "active_workers"."active_since" and ${nowIso}
       order by ${zonePresence.recordedAt} desc, ${zonePresence.id} desc
       limit 1
     )`.as("latest_zone_id"),
   }).from(activeWorkers).as("latest_presence");
 
+  const trendStart = new Date(Date.parse(today) - (TREND_DAYS - 1) * DAY_MS).toISOString();
+
   const [zoneRows, presence, [ppe], [induction], [pending], [stopWork], [openAppeals],
-    [blocked], reportGroups, incidentChronologies90d, modules] = await db.batch([
+    [blocked], reportGroups, incidentChronologies90d, modules,
+    trendPpe, trendInductions, trendReports, trendStopWork] = await db.batch([
     db.select({ zoneId: zones.id, code: zones.code, name: zones.name, isToolZone: zones.isToolZone })
       .from(zones).orderBy(zones.code),
     db.select({ zoneId: latestPresence.zoneId, workers: count() })
@@ -92,7 +98,59 @@ dashboardRoutes.get("/overview", requireAuth(["gate", "hsse", "safety_committee"
       .where(between(incidents90d.occurredAt, cutoff(90), nowIso))
       .orderBy(desc(incidents90d.occurredAt), incidents90d.id),
     db.select().from(inductionModules).orderBy(desc(inductionModules.scheduledForDate), inductionModules.id),
+    db.select({
+      userId: ppeChecks.userId, createdAt: ppeChecks.createdAt,
+      aiOutcome: ppeChecks.aiOutcome, gateDecision: ppeChecks.gateDecision,
+    }).from(ppeChecks).where(between(ppeChecks.createdAt, trendStart, nowIso)),
+    db.select({ userId: inductionSessions.userId, activatedAt: inductionSessions.activatedAt })
+      .from(inductionSessions).innerJoin(users, eq(users.id, inductionSessions.userId))
+      .where(and(eq(users.role, "worker"), between(inductionSessions.activatedAt, trendStart, nowIso))),
+    db.select({ incidentTime: reports.incidentTime }).from(reports)
+      .where(between(reports.incidentTime, trendStart, nowIso)),
+    db.select({ createdAt: stopWorkEvents.createdAt }).from(stopWorkEvents)
+      .where(between(stopWorkEvents.createdAt, trendStart, nowIso)),
   ]);
+
+  // Daily series for the KPI sparklines, oldest first, ending today (Jakarta days).
+  const dayIndex = (timestamp: string | null) => {
+    if (!timestamp) return -1;
+    const index = Math.floor((Date.parse(timestamp) - Date.parse(trendStart)) / DAY_MS);
+    return index >= 0 && index < TREND_DAYS ? index : -1;
+  };
+  const ppeTotals = Array.from({ length: TREND_DAYS }, () => ({ total: 0, passed: 0 }));
+  const attempted = Array.from({ length: TREND_DAYS }, () => new Set<string>());
+  const inducted = Array.from({ length: TREND_DAYS }, () => new Set<string>());
+  const reportCounts = new Array<number>(TREND_DAYS).fill(0);
+  const stopWorkCounts = new Array<number>(TREND_DAYS).fill(0);
+  for (const check of trendPpe) {
+    const index = dayIndex(check.createdAt);
+    if (index < 0) continue;
+    ppeTotals[index].total++;
+    if (check.aiOutcome === "passed" || check.gateDecision === "approved") ppeTotals[index].passed++;
+    attempted[index].add(check.userId);
+  }
+  for (const session of trendInductions) {
+    const index = dayIndex(session.activatedAt);
+    if (index >= 0) inducted[index].add(session.userId);
+  }
+  for (const report of trendReports) {
+    const index = dayIndex(report.incidentTime);
+    if (index >= 0) reportCounts[index]++;
+  }
+  for (const event of trendStopWork) {
+    const index = dayIndex(event.createdAt);
+    if (index >= 0) stopWorkCounts[index]++;
+  }
+  const trends7d = {
+    days: Array.from({ length: TREND_DAYS }, (_, index) =>
+      new Date(Date.parse(trendStart) + index * DAY_MS).toISOString()),
+    ppePassPct: ppeTotals.map(({ passed, total }) => percent(passed, total)),
+    // Share of workers who did a PPE check that day and finished induction.
+    inductionPct: inducted.map((doneUsers, index) =>
+      percent(doneUsers.size, new Set([...attempted[index], ...doneUsers]).size)),
+    reports: reportCounts,
+    stopWork: stopWorkCounts,
+  };
 
   const density = new Map(presence.map(({ zoneId, workers }) => [zoneId, workers]));
   const byZone = new Map(zoneRows.map((zone) => [zone.zoneId, {
@@ -156,6 +214,7 @@ dashboardRoutes.get("/overview", requireAuth(["gate", "hsse", "safety_committee"
       openAppeals: openAppeals.total,
       blockedUsers: blocked.total,
     },
+    trends7d,
     heatmapZones,
     dangerZones,
     incidentChronologies90d,

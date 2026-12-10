@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { DashboardOverviewResponse } from "../lib/api";
 import { formatK3Time } from "../pages/InfoK3Page";
 import { GlassCard, SegmentedControl } from "../ui/primitives";
-
-const heatmapModes = {
-  density: { label: "Kepadatan orang", unit: "orang" },
-  reports7d: { label: "Laporan 7 hari", unit: "laporan" },
-  incidents90d: { label: "Kecelakaan 90 hari", unit: "kecelakaan" },
-} as const;
-type HeatmapMode = keyof typeof heatmapModes;
-const modeKeys = ["density", "reports7d", "incidents90d"] as const;
+import { fetchActiveStopWork, STOP_WORK_ACTIVE_QUERY_KEY } from "./DashboardStopWorkBanner";
+import { TerminalMap } from "./terminalMap/TerminalMap";
+import {
+  buildMapZones,
+  HEAT_LEVEL_VAR,
+  HEATMAP_MODE_KEYS,
+  HEATMAP_MODES,
+  type HeatmapMode,
+  type ZoneKind,
+} from "./terminalMap/zoneLayout";
 
 const trends = {
   up: { label: "↑ Naik", color: "var(--k3-danger)" },
@@ -76,44 +79,187 @@ export function DashboardDangerZonePanel({ zones, chronology }: DangerZoneProps)
   );
 }
 
-export function DashboardHeatmapPanel({ zones }: { zones?: DashboardOverviewResponse["heatmapZones"] }) {
+const ZONE_KIND_LABEL: Record<ZoneKind, string> = {
+  dock: "Dermaga",
+  yard: "Lapangan penumpukan",
+  block: "Blok kontainer",
+  gate: "Gerbang",
+  rest: "Area istirahat",
+};
+
+interface HeatmapPanelProps {
+  zones?: DashboardOverviewResponse["heatmapZones"];
+  dangerZones?: DashboardOverviewResponse["dangerZones"];
+}
+
+/**
+ * "Peta Terminal Live": the heat map drawn on the terminal floor plan (3D when the device
+ * allows), plus the zone list as the accessible version of the same data.
+ */
+export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps) {
   const [mode, setMode] = useState<HeatmapMode>("density");
-  const max = Math.max(0, ...(zones ?? []).map((zone) => zone[mode]));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const stopWorkQuery = useQuery({ queryKey: STOP_WORK_ACTIVE_QUERY_KEY, queryFn: fetchActiveStopWork });
+  const events = useMemo(() => stopWorkQuery.data?.events ?? [], [stopWorkQuery.data]);
+
+  const stopWorkByZone = useMemo(() => {
+    const byZone = new Map<string, "active" | "cleared">();
+    for (const event of events) {
+      if (event.status === "active" || !byZone.has(event.zoneId)) byZone.set(event.zoneId, event.status);
+    }
+    return byZone;
+  }, [events]);
+  const mapZones = useMemo(() => buildMapZones(zones ?? [], mode, stopWorkByZone), [zones, mode, stopWorkByZone]);
+  const max = Math.max(0, ...mapZones.map((zone) => zone.value));
+
+  // A new active Stop Work pulls the map to its zone (camera eases there in 3D).
+  const newestActiveZoneId =
+    events
+      .filter((event) => event.status === "active")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.zoneId ?? null;
+  useEffect(() => {
+    if (newestActiveZoneId) setSelectedId(newestActiveZoneId);
+  }, [newestActiveZoneId]);
+
+  const toggleZone = (zoneId: string) => setSelectedId((current) => (current === zoneId ? null : zoneId));
+  const selected = mapZones.find((zone) => zone.zoneId === selectedId) ?? null;
+  const selectedRaw = zones?.find((zone) => zone.zoneId === selectedId);
+  const selectedDanger = dangerZones?.find((zone) => zone.zoneId === selectedId);
+  const unit = HEATMAP_MODES[mode].unit;
 
   return (
     <section aria-labelledby="dashboard-heatmap-title" className="min-w-0">
-      <GlassCard padding="lg" className="h-full space-y-4">
-        <h2 id="dashboard-heatmap-title" className="type-title-3">Heat map zona</h2>
-        <SegmentedControl
-          ariaLabel="Mode heat map"
-          value={mode}
-          onChange={(val) => setMode(val as HeatmapMode)}
-          items={modeKeys.map((key) => ({ value: key, label: heatmapModes[key].label }))}
-        />
+      <GlassCard padding="lg" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="dashboard-heatmap-title" className="type-title-3">Peta Terminal Live</h2>
+            <p className="type-footnote text-[var(--text-secondary)]">Heat map zona · klik zona untuk detail</p>
+          </div>
+          <SegmentedControl
+            ariaLabel="Mode heat map"
+            value={mode}
+            onChange={(val) => setMode(val as HeatmapMode)}
+            items={HEATMAP_MODE_KEYS.map((key) => ({ value: key, label: HEATMAP_MODES[key].label }))}
+          />
+        </div>
+
         {zones && zones.length > 0 ? (
           <>
-            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {zones.map((zone) => {
-                const value = zone[mode];
-                const intensity = max > 0 ? value / max : 0;
-                const fill = intensity >= 2 / 3 ? "var(--k3-danger)" : intensity >= 1 / 3 ? "var(--k3-warn)" : "var(--k3-safe)";
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+              <TerminalMap zones={mapZones} selectedId={selectedId} onSelect={toggleZone} />
+              <aside aria-label="Detail zona" className="flex flex-col gap-4 rounded-2xl bg-[var(--fill)] p-4">
+                <div aria-live="polite" className="min-h-0 flex-1 space-y-3">
+                  {selected && selectedRaw ? (
+                    <>
+                      <div>
+                        <p className="type-footnote text-[var(--text-secondary)]">
+                          {ZONE_KIND_LABEL[selected.layout.kind]} · {selected.code}
+                        </p>
+                        <h3 className="type-headline">{selected.name}</h3>
+                      </div>
+                      {selected.stopWork && (
+                        <p
+                          className="rounded-xl px-3 py-2 type-footnote font-semibold"
+                          style={{
+                            color: selected.stopWork === "active" ? "var(--k3-danger)" : "var(--k3-warn)",
+                            backgroundColor: selected.stopWork === "active" ? "var(--k3-danger-soft)" : "var(--k3-warn-soft)",
+                          }}
+                        >
+                          {selected.stopWork === "active" ? "Stop Work aktif · pekerjaan dihentikan" : "Area dinyatakan aman · menunggu validasi HSSE"}
+                        </p>
+                      )}
+                      <dl className="grid grid-cols-2 gap-2 apple-tabular">
+                        <ZoneStat label="Orang di zona" value={selectedRaw.density} />
+                        <ZoneStat label="Laporan 7 hari" value={selectedRaw.reports7d} />
+                        <ZoneStat label="Kecelakaan 90 hari" value={selectedRaw.incidents90d} />
+                        {selectedDanger && (
+                          <>
+                            <ZoneStat label="Pelanggaran 30 hari" value={selectedDanger.violations30d} />
+                            <ZoneStat label="Near miss 30 hari" value={selectedDanger.nearMisses30d} />
+                            <div className="rounded-lg bg-[var(--bg-surface)] px-2.5 py-2">
+                              <dt className="type-footnote text-[var(--text-secondary)]">Tren</dt>
+                              <dd className="type-subhead font-semibold" style={{ color: trends[selectedDanger.trend].color }}>
+                                {trends[selectedDanger.trend].label}
+                              </dd>
+                            </div>
+                          </>
+                        )}
+                      </dl>
+                    </>
+                  ) : (
+                    <p className="type-subhead text-[var(--text-secondary)]">Pilih zona di peta atau di daftar untuk melihat detailnya.</p>
+                  )}
+                </div>
+                <ul aria-label="Legenda peta" className="space-y-1.5 border-t-[0.5px] border-[var(--separator)] pt-3 type-footnote text-[var(--text-secondary)]">
+                  <LegendItem swatch="var(--k3-safe)" label={`Rendah (di bawah ⅓ maks.)`} />
+                  <LegendItem swatch="var(--k3-warn)" label="Sedang" />
+                  <LegendItem swatch="var(--k3-danger)" label="Tinggi (⅔ maks. ke atas)" />
+                  <LegendItem swatch="#f4ff52" round label="Pekerja di lokasi" />
+                  <LegendItem swatch="var(--k3-danger)" ring label="Stop Work aktif" />
+                </ul>
+              </aside>
+            </div>
+
+            <ul aria-label="Daftar zona" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+              {mapZones.map((zone) => {
+                const intensity = max > 0 ? zone.value / max : 0;
+                const isSelected = zone.zoneId === selectedId;
                 return (
-                  <li key={zone.zoneId} className="min-w-0 space-y-1.5 rounded-xl bg-[var(--fill)] p-3 [overflow-wrap:anywhere]">
-                    <p className="type-footnote font-semibold">{zone.name}</p>
-                    <p className="apple-tabular type-subhead"><strong>{value}</strong> {heatmapModes[mode].unit}</p>
-                    <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-surface)]">
-                      <div className="h-full rounded-full" style={{ width: `${intensity * 100}%`, backgroundColor: fill }} />
-                    </div>
+                  <li key={zone.zoneId} className="min-w-0">
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => toggleZone(zone.zoneId)}
+                      className="w-full min-w-0 space-y-1.5 rounded-xl bg-[var(--fill)] p-3 text-left [overflow-wrap:anywhere] transition-[box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]"
+                      style={{ boxShadow: isSelected ? "inset 0 0 0 2px var(--tint-primary)" : undefined }}
+                    >
+                      <span className="flex items-center gap-1.5 type-footnote font-semibold">
+                        {zone.stopWork && (
+                          <span
+                            aria-label={zone.stopWork === "active" ? "Stop Work aktif" : "Menunggu validasi Stop Work"}
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: zone.stopWork === "active" ? "var(--k3-danger)" : "var(--k3-warn)" }}
+                          />
+                        )}
+                        {zone.name}
+                      </span>
+                      <span className="block apple-tabular type-subhead"><strong>{zone.value}</strong> {unit}</span>
+                      <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                        <span className="block h-full rounded-full" style={{ width: `${intensity * 100}%`, backgroundColor: HEAT_LEVEL_VAR[zone.level] }} />
+                      </span>
+                    </button>
                   </li>
                 );
               })}
             </ul>
-            {max > 0 && <p className="type-footnote apple-tabular text-[var(--text-secondary)]">Skala antar zona 0–{max} {heatmapModes[mode].unit}</p>}
+            {max > 0 && <p className="type-footnote apple-tabular text-[var(--text-secondary)]">Skala antar zona 0–{max} {unit}</p>}
           </>
         ) : (
           <p className="type-subhead text-[var(--text-secondary)]">{zones ? "Belum ada zona terdaftar." : "Data heat map belum tersedia."}</p>
         )}
       </GlassCard>
     </section>
+  );
+}
+
+function ZoneStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg bg-[var(--bg-surface)] px-2.5 py-2">
+      <dt className="type-footnote text-[var(--text-secondary)]">{label}</dt>
+      <dd className="type-headline">{value}</dd>
+    </div>
+  );
+}
+
+function LegendItem({ swatch, label, round, ring }: { swatch: string; label: string; round?: boolean; ring?: boolean }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span
+        aria-hidden="true"
+        className={`inline-block size-3 shrink-0 ${round || ring ? "rounded-full" : "rounded-[3px]"}`}
+        style={ring ? { boxShadow: `inset 0 0 0 2px ${swatch}` } : { backgroundColor: swatch, boxShadow: round ? "0 0 0 1px rgba(0,0,0,0.35)" : undefined }}
+      />
+      {label}
+    </li>
   );
 }

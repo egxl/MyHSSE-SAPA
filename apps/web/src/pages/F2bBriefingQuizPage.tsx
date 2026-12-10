@@ -23,6 +23,7 @@ import {
   type WeatherInfoK3Response,
 } from "../lib/api";
 import { AppleButton, GlassCard, StatusLabel } from "../ui/primitives";
+import { VerdictCard } from "../components/VerdictCard";
 
 interface QuizQuestion {
   id: string;
@@ -88,6 +89,8 @@ export function F2bBriefingQuizPage() {
   const [weatherAck, setWeatherAck] = useState(false);
   const [videoFallbackMode, setVideoFallbackMode] = useState(false);
   const [videoCompleted, setVideoCompleted] = useState(false);
+  /** Set when the quiz passes: the verdict card shows, then routes to Beranda. */
+  const [activated, setActivated] = useState<{ pointsAwarded: number; expiresAt?: string | null } | null>(null);
   const maxWatchedRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -148,14 +151,7 @@ export function F2bBriefingQuizPage() {
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["induction", "status"] });
-      navigate("/worker", {
-        replace: true,
-        state: {
-          justActivated: true,
-          pointsAwarded: data.pointsAwarded || 10,
-          expiresAt: data.expiresAt,
-        },
-      });
+      setActivated({ pointsAwarded: data.pointsAwarded || 10, expiresAt: data.expiresAt });
     },
     onError: (err) => {
       if (!(err instanceof ApiError)) return;
@@ -167,6 +163,20 @@ export function F2bBriefingQuizPage() {
       }
     },
   });
+
+  if (activated) {
+    return (
+      <VerdictCard
+        tone="safe"
+        title="Induksi selesai"
+        detail={`Akses aktif. +${activated.pointsAwarded} poin K3.`}
+        onDone={() => navigate("/worker", {
+          replace: true,
+          state: { justActivated: true, pointsAwarded: activated.pointsAwarded, expiresAt: activated.expiresAt },
+        })}
+      />
+    );
+  }
 
   if (userLoading || statusQuery.isLoading) {
     return (

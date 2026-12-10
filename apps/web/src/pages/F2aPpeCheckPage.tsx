@@ -22,6 +22,7 @@ import {
   type SimAiPreset,
 } from "../lib/api";
 import { AppleButton, GlassCard, SectionHeader, StatusLabel } from "../ui/primitives";
+import { VerdictCard } from "../components/VerdictCard";
 
 interface InductionStatusResponse {
   accessStatus: AccessStatus;
@@ -82,9 +83,7 @@ export function F2aPpeCheckPage() {
   const { preset } = useSimPreset();
 
   const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null);
-  const [selfieSimulated, setSelfieSimulated] = useState(false);
   const [bootsDataUrl, setBootsDataUrl] = useState<string | null>(null);
-  const [bootsSimulated, setBootsSimulated] = useState(false);
   const [helmetChecked, setHelmetChecked] = useState(true);
   const [vestChecked, setVestChecked] = useState(true);
   const [bootsChecked, setBootsChecked] = useState(true);
@@ -95,6 +94,8 @@ export function F2aPpeCheckPage() {
   const [incompleteAlert, setIncompleteAlert] = useState<string | null>(null);
   const [waitingSessionId, setWaitingSessionId] = useState<string | null>(null);
   const [retakeMode, setRetakeMode] = useState(false);
+  /** Set when AI passes the PPE check: the verdict card shows, then routes to F2b. */
+  const [passedSessionId, setPassedSessionId] = useState<string | null | undefined>(undefined);
 
   const statusQuery = useQuery({
     queryKey: ["induction", "status"],
@@ -113,8 +114,9 @@ export function F2aPpeCheckPage() {
 
   const ppeMutation = useMutation({
     mutationFn: () => {
-      const usedSimulatedPhoto = selfieSimulated || bootsSimulated;
-      const effectivePreset: SimAiPreset = usedSimulatedPhoto ? "lolos" : preset;
+      // The simulator preset decides the AI outcome, also for simulated photos, so the Gate
+      // review and retake paths can be shown on a device without a camera.
+      const effectivePreset: SimAiPreset = preset;
       return apiFetch<PpeCheckResponse>("/api/induction/ppe-check", {
         method: "POST",
         body: JSON.stringify({
@@ -142,7 +144,7 @@ export function F2aPpeCheckPage() {
       }
 
       if (data.aiOutcome === "passed") {
-        navigate("/f2b", { state: { sessionId: data.sessionId } });
+        setPassedSessionId(data.sessionId ?? null);
         return;
       }
 
@@ -205,13 +207,22 @@ export function F2aPpeCheckPage() {
 
   const handleResetForRetake = () => {
     setSelfieDataUrl(null);
-    setSelfieSimulated(false);
     setBootsDataUrl(null);
-    setBootsSimulated(false);
     setIncompleteAlert(null);
     setWaitingSessionId(null);
     setRetakeMode(true);
   };
+
+  if (passedSessionId !== undefined) {
+    return (
+      <VerdictCard
+        tone="safe"
+        title="APD lengkap"
+        detail="Helm, rompi, dan sepatu safety terdeteksi. Lanjut ke briefing & kuis induksi."
+        onDone={() => navigate("/f2b", { state: { sessionId: passedSessionId } })}
+      />
+    );
+  }
 
   if (userLoading) {
     return (
@@ -415,14 +426,12 @@ export function F2aPpeCheckPage() {
           facingMode="user"
           guide="selfie"
           value={selfieDataUrl}
-          onCapture={(url, meta) => {
+          onCapture={(url) => {
             setSelfieDataUrl(url);
-            setSelfieSimulated(Boolean(meta?.simulated));
             setIncompleteAlert(null);
           }}
           onClear={() => {
             setSelfieDataUrl(null);
-            setSelfieSimulated(false);
           }}
           simulationLabel="F2a Selfie + Helm + Rompi"
           disabled={ppeMutation.isPending}
@@ -434,14 +443,12 @@ export function F2aPpeCheckPage() {
           facingMode="environment"
           guide="boots"
           value={bootsDataUrl}
-          onCapture={(url, meta) => {
+          onCapture={(url) => {
             setBootsDataUrl(url);
-            setBootsSimulated(Boolean(meta?.simulated));
             setIncompleteAlert(null);
           }}
           onClear={() => {
             setBootsDataUrl(null);
-            setBootsSimulated(false);
           }}
           simulationLabel="F2a Sepatu Safety"
           disabled={ppeMutation.isPending}

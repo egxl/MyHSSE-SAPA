@@ -9,7 +9,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Award, Ban, Check, CheckCircle2, ChevronDown, CircleDashed, Clock, Moon, Sun, X } from "lucide-react";
+import { Award, Ban, Check, CheckCircle2, ChevronDown, CircleDashed, Clock, Moon, Sun, X, type LucideIcon } from "lucide-react";
+import { animate, motion, useReducedMotion } from "motion/react";
 import type { AccessStatus, TierName } from "@sapa/shared";
 
 /**
@@ -20,6 +21,66 @@ export const APPLE_SPRING = {
   bounce: 0,
   duration: 0.35,
 };
+
+/** Same curves as `--ease-out` / `--ease-drawer` in tokens.css, for motion's JS animations. */
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
+
+export interface AnimatedNumberProps {
+  value: number;
+  format: (value: number) => string;
+  /** Start the first animation from here instead of `value` (e.g. last points the user saw). */
+  from?: number;
+  duration?: number;
+  className?: string;
+}
+
+/**
+ * Number that counts to each new value (ease-out). Reduced motion: jumps straight to the value.
+ * Interrupted counts continue from the number currently on screen.
+ */
+export function AnimatedNumber({ value, format, from, duration = 0.6, className }: AnimatedNumberProps) {
+  const reduceMotion = useReducedMotion();
+  const shown = useRef(from ?? value);
+  const [display, setDisplay] = useState(shown.current);
+
+  useEffect(() => {
+    if (reduceMotion || shown.current === value) {
+      shown.current = value;
+      setDisplay(value);
+      return;
+    }
+    const controls = animate(shown.current, value, {
+      duration,
+      ease: EASE_OUT,
+      onUpdate: (latest) => {
+        shown.current = latest;
+        setDisplay(latest);
+      },
+    });
+    return () => controls.stop();
+  }, [duration, reduceMotion, value]);
+
+  return <span className={className}>{format(Math.round(display))}</span>;
+}
+
+/**
+ * Queue row that enters from below, leaves toward the right ("done"), and lets siblings close the
+ * gap. Use inside `<AnimatePresence mode="popLayout" initial={false}>` so the first load is still.
+ */
+export function QueueItem({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+      exit={{ opacity: 0, x: 24, transition: { duration: 0.18, ease: EASE_OUT } }}
+      transition={{ layout: { duration: 0.22, ease: EASE_OUT } }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export const FIELD_CLASS =
   "h-11 w-full rounded-[10px] px-3 type-body bg-[var(--fill)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
@@ -196,11 +257,141 @@ export function TierLabel({ tier, className = "" }: TierLabelProps) {
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ color: "var(--text-secondary)" }}
+      style={{ color: tierColor(tier) }}
     >
       <Award aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
       <span>{tier}</span>
     </span>
+  );
+}
+
+/** CSS color for a tier, from the `--tier-*` tokens. */
+export function tierColor(tier: TierName): string {
+  return `var(--tier-${tier.toLowerCase()})`;
+}
+
+export interface TierRingProps {
+  tier: TierName;
+  /** Progress toward the next tier, 0–1. Pass 1 at the top tier. */
+  progress: number;
+  /** Where the fill starts on first render (animates to `progress` over 600 ms). */
+  fromProgress?: number;
+  size?: number;
+  children?: ReactNode;
+  label: string;
+}
+
+/**
+ * Circular progress toward the next tier, drawn in the current tier's color.
+ */
+export function TierRing({ tier, progress, fromProgress, size = 112, children, label }: TierRingProps) {
+  const stroke = 8;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  const clamped = clamp(progress);
+  const start = clamp(fromProgress ?? progress);
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      className="relative inline-grid shrink-0 place-items-center"
+      style={{ width: size, height: size }}
+    >
+      <svg aria-hidden="true" width={size} height={size} className="absolute inset-0 -rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--fill-strong)" strokeWidth={stroke} />
+        <motion.circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={tierColor(tier)}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference * (1 - start) }}
+          animate={{ strokeDashoffset: circumference * (1 - clamped) }}
+          transition={{ duration: 0.6, ease: EASE_OUT }}
+        />
+      </svg>
+      <div className="relative text-center">{children}</div>
+    </div>
+  );
+}
+
+export interface SparklineProps {
+  values: number[];
+  /** Stroke color; defaults to the primary tint. */
+  color?: string;
+  /** Fixed max for the y axis (e.g. 100 for percentages); defaults to the series max. */
+  max?: number;
+  className?: string;
+}
+
+/**
+ * Tiny static trend line (no axes) for KPI tiles. Decorative: the tile's number carries the value.
+ */
+export function Sparkline({ values, color = "var(--tint-primary)", max, className = "" }: SparklineProps) {
+  const gradientId = useId();
+  if (values.length < 2) return null;
+  const width = 100;
+  const height = 28;
+  const top = max ?? Math.max(...values, 1);
+  const points = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * width;
+    const y = height - 2 - (Math.min(value, top) / top) * (height - 4);
+    return [x, y] as const;
+  });
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const [lastX, lastY] = points[points.length - 1];
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className={["block h-7 w-full overflow-visible", className].filter(Boolean).join(" ")}
+    >
+      <defs>
+        <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,${height} ${line} ${width},${height}`} fill={`url(#${gradientId})`} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={lastX} cy={lastY} r={2.25} fill={color} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+export interface EmptyStateProps {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  /** Optional call to action (a button or link). */
+  action?: ReactNode;
+  tone?: "neutral" | "safe";
+  className?: string;
+}
+
+/**
+ * Friendly empty state: tinted icon, title, one line of help, optional action.
+ */
+export function EmptyState({ icon: Icon, title, description, action, tone = "neutral", className = "" }: EmptyStateProps) {
+  const color = tone === "safe" ? "var(--k3-safe)" : "var(--tint-primary)";
+  return (
+    <div className={["flex flex-col items-center gap-2 px-4 py-6 text-center", className].filter(Boolean).join(" ")}>
+      <span
+        aria-hidden="true"
+        className="grid h-11 w-11 place-items-center rounded-full"
+        style={{ backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
+      >
+        <Icon className="h-5 w-5" strokeWidth={2.25} />
+      </span>
+      <p className="type-headline">{title}</p>
+      {description && <p className="max-w-sm type-subhead text-[var(--text-secondary)]">{description}</p>}
+      {action && <div className="pt-1">{action}</div>}
+    </div>
   );
 }
 
@@ -343,6 +534,7 @@ export function GlassCard({
         .join(" ")}
       style={{
         backgroundColor: "var(--bg-surface)",
+        boxShadow: "var(--card-highlight)",
         ...style,
       }}
       {...rest}

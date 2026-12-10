@@ -242,6 +242,7 @@ export function LoginPage() {
                     type="button"
                     disabled={demoSwitch.isPending}
                     onClick={() => handleDemoLogin(account.myhsseId)}
+                    aria-label={`Masuk sebagai ${account.label} (${account.myhsseId}), ${account.note}`}
                     className="apple-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer disabled:opacity-50"
                   >
                     <div className="min-w-0">
