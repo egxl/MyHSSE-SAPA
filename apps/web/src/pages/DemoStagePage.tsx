@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { ListChecks, RotateCcw } from "lucide-react";
+import { ListChecks, Pause, Play, RotateCcw } from "lucide-react";
 import { useDemoReset } from "../lib/api";
 import { PhoneFrame } from "../components/demo/PhoneFrame";
 import { isStageHotkey, isTypingTarget } from "../components/demo/EmbedBridge";
 import { ScriptPanel } from "../components/demo/ScriptPanel";
 import { StagePane, type StagePaneHandle } from "../components/demo/StagePane";
-import { DEMO_STEPS, initialScriptState, scenarioChangeNeeded, scriptReducer } from "../demo/script";
+import { KioskCaption } from "../components/demo/KioskCaption";
+import {
+  autoplayDelayMs,
+  CURSOR_HIDE_MS,
+  DEMO_STEPS,
+  initialScriptState,
+  KIOSK_IDLE_RESUME_MS,
+  scenarioChangeNeeded,
+  scriptReducer,
+} from "../demo/script";
+import { useWakeLock } from "../lib/wakeLock";
 import { runStep } from "../demo/runner";
 import { ScenarioMenu } from "../components/demo/ScenarioMenu";
 import { consumePendingScenario, SCENARIO_APPLIED_EVENT } from "../demo/scenarioLink";
@@ -51,6 +61,9 @@ export function DemoStagePage() {
   const scriptRef = useRef(script);
   scriptRef.current = script;
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const [lastActivity, setLastActivity] = useState(() => Date.now());
+  const [lastInput, setLastInput] = useState(() => Date.now());
+  const [cursorHidden, setCursorHidden] = useState(false);
   const reset = useDemoReset();
 
   // Run the current step whenever the reducer asks for it (runId changes). Runs are serialised.
@@ -88,6 +101,55 @@ export function DemoStagePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [script.runId]);
 
+  // ?autoplay=1 starts the kiosk loop: it resumes by itself after idle once input paused it.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("autoplay") === "1") {
+      dispatch({ type: "setAutoplay", on: true, kiosk: true });
+    }
+  }, []);
+
+  // Autoplay: after the current step has finished running, wait its duration, then tick.
+  useEffect(() => {
+    if (running) return;
+    const delay = autoplayDelayMs(script);
+    if (delay === null) return;
+    const timer = window.setTimeout(() => dispatch({ type: "tick" }), delay);
+    return () => window.clearTimeout(timer);
+  }, [script, running]);
+
+  // Kiosk: input pauses autoplay; resume after a minute without input.
+  useEffect(() => {
+    if (!script.resumable) return;
+    const wait = Math.max(0, lastInput + KIOSK_IDLE_RESUME_MS - Date.now());
+    const timer = window.setTimeout(() => dispatch({ type: "idleResume" }), wait);
+    return () => window.clearTimeout(timer);
+  }, [script.resumable, lastInput]);
+
+  const noteActivity = useCallback((kind: "move" | "input") => {
+    const now = Date.now();
+    setLastActivity(now);
+    if (kind === "input") {
+      setLastInput(now);
+      dispatch({ type: "userInput" });
+    }
+  }, []);
+
+  // Hide the cursor after 3 s without movement while autoplay is on; show it again on activity.
+  const kioskActive = script.autoplay;
+  useEffect(() => {
+    setCursorHidden(false);
+    if (!kioskActive) return;
+    const timer = window.setTimeout(() => setCursorHidden(true), CURSOR_HIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastActivity, kioskActive]);
+
+  useEffect(() => {
+    workerPane.current?.setCursorHidden(cursorHidden);
+    dashboardPane.current?.setCursorHidden(cursorHidden);
+  }, [cursorHidden]);
+
+  useWakeLock(script.autoplay);
+
   // A scenario was applied on the server (menu, deep link, hotkey): point both panes at its state.
   const showScenario = useCallback((name: ScenarioName) => {
     const info = SCENARIOS[name];
@@ -123,6 +185,10 @@ export function DemoStagePage() {
       case "R":
         dispatch({ type: "resetScenario" });
         break;
+      case "p":
+      case "P":
+        dispatch({ type: "toggleAutoplay" });
+        break;
       case "Escape":
         setPanelOpen(false);
         break;
@@ -135,16 +201,28 @@ export function DemoStagePage() {
     }
   }, []);
 
+  // Keys forwarded from inside a pane: same as the stage's own, input pauses autoplay (except P).
+  const handlePaneKey = useCallback(
+    (key: string) => {
+      if (key !== "p" && key !== "P") noteActivity("input");
+      handleKey(key);
+    },
+    [handleKey, noteActivity],
+  );
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
       if (!isStageHotkey(event.key) && event.key !== "s" && event.key !== "S") return;
       event.preventDefault();
+      // Any key but P (which toggles autoplay itself) counts as input and pauses autoplay.
+      if (event.key !== "p" && event.key !== "P") noteActivity("input");
+      else noteActivity("move");
       handleKey(event.key);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleKey]);
+  }, [handleKey, noteActivity]);
 
   const selectClass = useMemo(
     () =>
@@ -155,7 +233,9 @@ export function DemoStagePage() {
   return (
     <div
       className="relative flex h-dvh flex-col overflow-hidden"
-      style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
+      style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)", cursor: cursorHidden ? "none" : undefined }}
+      onPointerDown={() => noteActivity("input")}
+      onMouseMove={() => noteActivity("move")}
     >
       <header
         className="apple-chrome relative z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b-[0.5px] px-4 py-1.5"
@@ -196,6 +276,16 @@ export function DemoStagePage() {
           <ScenarioMenu onApplied={showScenario} />
           <AppleButton
             size="sm"
+            variant={script.autoplay ? "primary" : "secondary"}
+            aria-pressed={script.autoplay}
+            title="Autoplay (P)"
+            onClick={() => dispatch({ type: "toggleAutoplay" })}
+          >
+            {script.autoplay ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            <span>Autoplay</span>
+          </AppleButton>
+          <AppleButton
+            size="sm"
             variant={panelOpen ? "primary" : "secondary"}
             aria-pressed={panelOpen}
             onClick={() => setPanelOpen((open) => !open)}
@@ -231,7 +321,8 @@ export function DemoStagePage() {
               path={worker.path}
               as={worker.as}
               reloadKey={reloadKey}
-              onKey={handleKey}
+              onKey={handlePaneKey}
+              onActivity={noteActivity}
             />
           </PhoneFrame>
         </section>
@@ -246,9 +337,13 @@ export function DemoStagePage() {
             path={officer.path}
             as={officer.as}
             reloadKey={reloadKey}
-            onKey={handleKey}
+            onKey={handlePaneKey}
+            onActivity={noteActivity}
           />
         </section>
+        {script.autoplay && script.runId > 0 ? (
+          <KioskCaption step={DEMO_STEPS[script.index]!} index={script.index} total={DEMO_STEPS.length} />
+        ) : null}
         {panelOpen ? <ScriptPanel state={script} running={running} error={error} dispatch={dispatch} /> : null}
       </main>
     </div>

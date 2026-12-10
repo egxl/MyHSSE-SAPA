@@ -85,3 +85,14 @@ describe("scriptReducer", () => {
     expect(state).toMatchObject({ index: 0, scenario: null, runId: 10 });
   });
 });
+
+describe("autoplay timing", () => {
+  it("is off unless autoplay is on, starts quickly, then uses the step duration", async () => {
+    const { autoplayDelayMs, DEFAULT_STEP_DURATION_MS } = await import("../demo/script");
+    expect(autoplayDelayMs(initialScriptState())).toBeNull();
+    expect(autoplayDelayMs(initialScriptState({ autoplay: true }))).toBe(600);
+    expect(autoplayDelayMs(initialScriptState({ autoplay: true, runId: 2, index: 0 }))).toBe(DEFAULT_STEP_DURATION_MS);
+    const stopWork = DEMO_STEPS.findIndex((step) => step.id === "stop-work");
+    expect(autoplayDelayMs(initialScriptState({ autoplay: true, runId: 2, index: stopWork }))).toBe(10_000);
+  });
+});

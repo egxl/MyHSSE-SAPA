@@ -221,6 +221,18 @@ export function scenarioChangeNeeded(state: ScriptState, step: DemoStep): Scenar
   return step.scenario && step.scenario !== state.scenario ? step.scenario : null;
 }
 
+/** Autoplay: how long to wait before moving on, or null when autoplay is off. The first tick starts quickly. */
+export function autoplayDelayMs(state: ScriptState, steps: DemoStep[] = DEMO_STEPS): number | null {
+  if (!state.autoplay) return null;
+  if (state.runId === 0) return 600;
+  return steps[state.index]?.durationMs ?? DEFAULT_STEP_DURATION_MS;
+}
+
+/** Idle time after which a kiosk resumes autoplay that user input paused. */
+export const KIOSK_IDLE_RESUME_MS = 60_000;
+/** Idle time after which the mouse cursor hides. */
+export const CURSOR_HIDE_MS = 3_000;
+
 function runAt(state: ScriptState, index: number, extra: Partial<ScriptState> = {}): ScriptState {
   return { ...state, ...extra, index, runId: state.runId + 1 };
 }
