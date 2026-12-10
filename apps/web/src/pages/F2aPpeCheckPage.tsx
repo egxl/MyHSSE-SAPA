@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { AccessStatus, PpeAiOutcome, PpeScores } from "@sapa/shared";
+import { SIM_SCORES_BY_PRESET } from "../demo/simScores";
 import { CameraCapture } from "../components/CameraCapture";
 import {
   ApiError,
@@ -51,12 +52,6 @@ interface PpeCheckResponse {
   sessionId?: string | null;
   expiresAt?: string | null;
 }
-
-const SIM_SCORES_BY_PRESET: Record<SimAiPreset, PpeScores> = {
-  lolos: { face: 0.92, helmet: 0.94, vest: 0.91, boots: 0.9 },
-  ragu: { face: 0.85, helmet: 0.62, vest: 0.65, boots: 0.7 },
-  tidak_lengkap: { face: 0.88, helmet: 0.3, vest: 0.35, boots: 0.4 },
-};
 
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) {

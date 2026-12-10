@@ -1,8 +1,12 @@
-import { useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { ListChecks, RotateCcw } from "lucide-react";
 import { useDemoReset } from "../lib/api";
 import { PhoneFrame } from "../components/demo/PhoneFrame";
+import { isStageHotkey, isTypingTarget } from "../components/demo/EmbedBridge";
+import { ScriptPanel } from "../components/demo/ScriptPanel";
 import { StagePane, type StagePaneHandle } from "../components/demo/StagePane";
+import { DEMO_STEPS, initialScriptState, scenarioChangeNeeded, scriptReducer } from "../demo/script";
+import { runStep } from "../demo/runner";
 import { AppleButton } from "../ui/primitives";
 
 export const STAGE_WORKERS = [
@@ -17,28 +21,119 @@ export const STAGE_OFFICERS = [
   { myhsseId: "SC-01", label: "Safety Committee" },
 ] as const;
 
+interface PaneTarget {
+  as: string;
+  path: string;
+}
+
 /**
  * Split-screen demo stage: a phone (worker) and the dashboard (HSSE) side by side, each iframe acting
  * as its own user through `?as=…&embed=1` so the shared session cookie is never touched.
  */
 export function DemoStagePage() {
-  const [workerId, setWorkerId] = useState<string>(STAGE_WORKERS[0].myhsseId);
-  const [officerId, setOfficerId] = useState<string>(STAGE_OFFICERS[0].myhsseId);
+  const [worker, setWorker] = useState<PaneTarget>({ as: STAGE_WORKERS[0].myhsseId, path: "/worker" });
+  const [officer, setOfficer] = useState<PaneTarget>({ as: STAGE_OFFICERS[0].myhsseId, path: "/dashboard" });
   const [reloadKey, setReloadKey] = useState(0);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [script, dispatch] = useReducer((state: ReturnType<typeof initialScriptState>, event: Parameters<typeof scriptReducer>[1]) => scriptReducer(state, event), undefined, () => initialScriptState());
+
   const workerPane = useRef<StagePaneHandle>(null);
   const dashboardPane = useRef<StagePaneHandle>(null);
+  const workerRef = useRef(worker);
+  const officerRef = useRef(officer);
+  workerRef.current = worker;
+  officerRef.current = officer;
+  const scriptRef = useRef(script);
+  scriptRef.current = script;
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const reset = useDemoReset();
 
-  const selectClass =
-    "h-9 rounded-[9px] bg-[var(--fill)] px-2 type-footnote text-[var(--text-primary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]";
+  // Run the current step whenever the reducer asks for it (runId changes). Runs are serialised.
+  useEffect(() => {
+    if (script.runId === 0) return;
+    const step = DEMO_STEPS[script.index]!;
+    const scenario = scenarioChangeNeeded(script, step);
+    queue.current = queue.current.then(async () => {
+      setRunning(true);
+      setError(null);
+      try {
+        await runStep(step, scenario, {
+          workerId: workerRef.current.as,
+          officerId: officerRef.current.as,
+          currentWorker: () => workerRef.current.as,
+          currentOfficer: () => officerRef.current.as,
+          setWorker: (as, path) => {
+            workerRef.current = { as, path };
+            setWorker({ as, path });
+          },
+          setOfficer: (as, path) => {
+            officerRef.current = { as, path };
+            setOfficer({ as, path });
+          },
+          navigateWorker: (path) => workerPane.current?.navigate(path),
+          navigateDashboard: (path) => dashboardPane.current?.navigate(path),
+        }, setError);
+        if (scenario) dispatch({ type: "scenarioApplied", scenario });
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      } finally {
+        setRunning(false);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [script.runId]);
+
+  const handleKey = useCallback((key: string) => {
+    switch (key) {
+      case "ArrowRight":
+      case " ":
+        dispatch({ type: "next" });
+        break;
+      case "ArrowLeft":
+        dispatch({ type: "prev" });
+        break;
+      case "r":
+      case "R":
+        dispatch({ type: "resetScenario" });
+        break;
+      case "Escape":
+        setPanelOpen(false);
+        break;
+      case "s":
+      case "S":
+        setPanelOpen((open) => !open);
+        break;
+      default:
+        if (/^[1-9]$/.test(key)) dispatch({ type: "chapter", chapter: Number(key) });
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
+      if (!isStageHotkey(event.key) && event.key !== "s" && event.key !== "S") return;
+      event.preventDefault();
+      handleKey(event.key);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleKey]);
+
+  const selectClass = useMemo(
+    () =>
+      "h-9 rounded-[9px] bg-[var(--fill)] px-2 type-footnote text-[var(--text-primary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--tint-primary)]",
+    [],
+  );
 
   return (
     <div
-      className="flex h-dvh flex-col"
+      className="relative flex h-dvh flex-col overflow-hidden"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
-        className="apple-chrome flex h-14 shrink-0 items-center gap-3 border-b-[0.5px] px-4"
+        className="apple-chrome relative z-30 flex h-14 shrink-0 items-center gap-3 border-b-[0.5px] px-4"
         style={{ borderColor: "var(--separator)" }}
       >
         <h1 className="type-headline">SAPA Demo Stage</h1>
@@ -47,12 +142,12 @@ export function DemoStagePage() {
           <select
             aria-label="Pilih pekerja"
             className={selectClass}
-            value={workerId}
-            onChange={(event) => setWorkerId(event.target.value)}
+            value={worker.as}
+            onChange={(event) => setWorker({ as: event.target.value, path: "/worker" })}
           >
-            {STAGE_WORKERS.map((worker) => (
-              <option key={worker.myhsseId} value={worker.myhsseId}>
-                {worker.label}
+            {STAGE_WORKERS.map((option) => (
+              <option key={option.myhsseId} value={option.myhsseId}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -62,12 +157,12 @@ export function DemoStagePage() {
           <select
             aria-label="Pilih petugas dashboard"
             className={selectClass}
-            value={officerId}
-            onChange={(event) => setOfficerId(event.target.value)}
+            value={officer.as}
+            onChange={(event) => setOfficer({ as: event.target.value, path: "/dashboard" })}
           >
-            {STAGE_OFFICERS.map((officer) => (
-              <option key={officer.myhsseId} value={officer.myhsseId}>
-                {officer.label}
+            {STAGE_OFFICERS.map((option) => (
+              <option key={option.myhsseId} value={option.myhsseId}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -75,9 +170,25 @@ export function DemoStagePage() {
         <div className="ml-auto flex items-center gap-2">
           <AppleButton
             size="sm"
+            variant={panelOpen ? "primary" : "secondary"}
+            aria-pressed={panelOpen}
+            onClick={() => setPanelOpen((open) => !open)}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            <span>Naskah</span>
+          </AppleButton>
+          <AppleButton
+            size="sm"
             variant="secondary"
             loading={reset.isPending}
-            onClick={() => reset.mutate(undefined, { onSuccess: () => setReloadKey((key) => key + 1) })}
+            onClick={() =>
+              reset.mutate(undefined, {
+                onSuccess: () => {
+                  dispatch({ type: "resetScenario" });
+                  setReloadKey((key) => key + 1);
+                },
+              })
+            }
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset</span>
@@ -85,10 +196,17 @@ export function DemoStagePage() {
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 gap-4 p-4">
+      <main className="relative flex min-h-0 flex-1 gap-4 p-4">
         <section aria-label="Aplikasi pekerja" className="h-full w-[min(34%,460px)] shrink-0">
           <PhoneFrame>
-            <StagePane ref={workerPane} title="Aplikasi pekerja" path="/worker" as={workerId} reloadKey={reloadKey} />
+            <StagePane
+              ref={workerPane}
+              title="Aplikasi pekerja"
+              path={worker.path}
+              as={worker.as}
+              reloadKey={reloadKey}
+              onKey={handleKey}
+            />
           </PhoneFrame>
         </section>
         <section
@@ -96,8 +214,16 @@ export function DemoStagePage() {
           className="min-w-0 flex-1 overflow-hidden rounded-2xl"
           style={{ boxShadow: "0 0 0 0.5px var(--separator), 0 12px 40px rgba(0,0,0,.18)" }}
         >
-          <StagePane ref={dashboardPane} title="Dashboard K3" path="/dashboard" as={officerId} reloadKey={reloadKey} />
+          <StagePane
+            ref={dashboardPane}
+            title="Dashboard K3"
+            path={officer.path}
+            as={officer.as}
+            reloadKey={reloadKey}
+            onKey={handleKey}
+          />
         </section>
+        {panelOpen ? <ScriptPanel state={script} running={running} error={error} dispatch={dispatch} /> : null}
       </main>
     </div>
   );

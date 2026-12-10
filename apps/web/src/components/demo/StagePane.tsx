@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import type { EmbedMessage } from "./EmbedBridge";
 
 export interface StagePaneHandle {
@@ -14,6 +14,8 @@ export interface StagePaneProps {
   title: string;
   /** Bumped to force a reload (after reset). */
   reloadKey?: number;
+  /** Hotkey forwarded from inside the pane. */
+  onKey?: (key: string) => void;
 }
 
 export function buildPaneSrc(path: string, as: string): string {
@@ -23,12 +25,17 @@ export function buildPaneSrc(path: string, as: string): string {
 
 /** Same-origin iframe controlled through the `sapa-navigate` / `sapa-ready` postMessage protocol. */
 export const StagePane = forwardRef<StagePaneHandle, StagePaneProps>(function StagePane(
-  { path, as, title, reloadKey = 0 },
+  { path, as, title, reloadKey = 0, onKey },
   ref,
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const readyRef = useRef(false);
   const pendingRef = useRef<string | null>(null);
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  // The initial path only matters when the pane (re)loads; later paths go through navigate().
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const src = useMemo(() => buildPaneSrc(path, as), [as, reloadKey]);
 
   useImperativeHandle(ref, () => ({
     navigate(next) {
@@ -50,6 +57,10 @@ export const StagePane = forwardRef<StagePaneHandle, StagePaneProps>(function St
   useEffect(() => {
     const onMessage = (event: MessageEvent<EmbedMessage>) => {
       if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow) return;
+      if (event.data?.type === "sapa-key") {
+        onKeyRef.current?.(event.data.key);
+        return;
+      }
       if (event.data?.type !== "sapa-ready") return;
       readyRef.current = true;
       const pending = pendingRef.current;
@@ -70,7 +81,7 @@ export const StagePane = forwardRef<StagePaneHandle, StagePaneProps>(function St
       key={`${as}:${reloadKey}`}
       ref={frameRef}
       title={title}
-      src={buildPaneSrc(path, as)}
+      src={src}
       className="h-full w-full border-0 bg-[var(--bg-canvas)]"
     />
   );

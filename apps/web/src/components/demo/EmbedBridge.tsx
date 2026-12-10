@@ -5,7 +5,24 @@ import { DEMO_RESET_EVENT } from "../../lib/api";
 import { isEmbedded } from "../../lib/demoIdentity";
 import { onDemoChanged } from "../../lib/demoSync";
 
-export type EmbedMessage = { type: "sapa-navigate"; path: string } | { type: "sapa-ready" };
+export type EmbedMessage =
+  | { type: "sapa-navigate"; path: string }
+  | { type: "sapa-ready" }
+  | { type: "sapa-key"; key: string };
+
+/** Keys the stage listens for; embedded panes forward them so hotkeys work while a pane has focus. */
+export function isStageHotkey(key: string): boolean {
+  return (
+    key === "ArrowRight" || key === "ArrowLeft" || key === " " || key === "Escape" ||
+    /^[1-9]$/.test(key) || key === "r" || key === "R" || key === "p" || key === "P" || key === "q" || key === "Q"
+  );
+}
+
+export function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.tagName !== "string") return false;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
+}
 
 /** Only same-app relative paths may be navigated to by the parent. */
 export function isSafePath(path: unknown): path is string {
@@ -44,9 +61,17 @@ export function EmbedBridge() {
         navigate(event.data.path);
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target) || !isStageHotkey(event.key)) return;
+      window.parent.postMessage({ type: "sapa-key", key: event.key } satisfies EmbedMessage, window.location.origin);
+    };
     window.addEventListener("message", onMessage);
+    window.addEventListener("keydown", onKeyDown);
     window.parent.postMessage({ type: "sapa-ready" } satisfies EmbedMessage, window.location.origin);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [navigate]);
 
   return null;
