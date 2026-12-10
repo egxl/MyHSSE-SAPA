@@ -4,6 +4,7 @@ import { TerminalMap } from "./TerminalMap";
 import type { MapZone } from "./zoneLayout";
 
 // MapLibre (about 250 KB gzipped) only loads when the real map is first shown.
+import type { MapReportPin } from "./GeoTerminalMap";
 const GeoTerminalMap = lazy(() => import("./GeoTerminalMap"));
 
 class GeoErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -23,10 +24,12 @@ export interface LazyGeoMapProps {
   zones: MapZone[];
   selectedId: string | null;
   onSelect: (zoneId: string) => void;
+  reports?: MapReportPin[];
+  orbit?: boolean;
 }
 
 /** Real basemap view of the terminal; falls back to the 3D/CSS terminal map without WebGL. */
-export function LazyGeoMap({ zones, selectedId, onSelect }: LazyGeoMapProps) {
+export function LazyGeoMap({ zones, selectedId, onSelect, reports, orbit }: LazyGeoMapProps) {
   const palette = useMapPalette();
   const fallback = <TerminalMap zones={zones} selectedId={selectedId} onSelect={onSelect} />;
   if (!hasWebGL()) return fallback;
@@ -45,7 +48,7 @@ export function LazyGeoMap({ zones, selectedId, onSelect }: LazyGeoMapProps) {
             </p>
           }
         >
-          <GeoTerminalMap zones={zones} selectedId={selectedId} onSelect={onSelect} palette={palette} />
+          <GeoTerminalMap zones={zones} reports={reports} orbit={orbit} selectedId={selectedId} onSelect={onSelect} palette={palette} />
         </Suspense>
       </GeoErrorBoundary>
       <p className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/50 px-2 py-1 text-[10px] text-white">

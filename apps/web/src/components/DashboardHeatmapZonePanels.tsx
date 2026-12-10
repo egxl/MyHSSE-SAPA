@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { DashboardOverviewResponse } from "../lib/api";
 import { formatK3Time } from "../pages/InfoK3Page";
 import { GlassCard, SegmentedControl } from "../ui/primitives";
+import { REPORT_QUEUE_QUERY_KEY, type ReportQueueGroup } from "./DashboardReportQueuePanel";
+import { apiFetch } from "../lib/api";
 import { fetchActiveStopWork, STOP_WORK_ACTIVE_QUERY_KEY } from "./DashboardStopWorkBanner";
 import { LazyGeoMap } from "./terminalMap/LazyGeoMap";
 import { TerminalMap } from "./terminalMap/TerminalMap";
@@ -117,6 +119,22 @@ export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps)
   const stopWorkQuery = useQuery({ queryKey: STOP_WORK_ACTIVE_QUERY_KEY, queryFn: fetchActiveStopWork });
   const events = useMemo(() => stopWorkQuery.data?.events ?? [], [stopWorkQuery.data]);
 
+  // Pending hazard reports become pins on the real map (same query the queue panel polls).
+  const reportQueue = useQuery({
+    queryKey: REPORT_QUEUE_QUERY_KEY,
+    queryFn: () => apiFetch<{ items: ReportQueueGroup[] }>("/api/reports/queue"),
+    refetchInterval: 2500,
+    enabled: view === "map",
+  });
+  const reportPins = useMemo(
+    () =>
+      (reportQueue.data?.items ?? [])
+        .filter((group) => group.status === "pending")
+        .map((group) => ({ id: group.id, zoneId: group.zoneId, label: group.description })),
+    [reportQueue.data],
+  );
+  const orbit = searchParams.get("orbit") === "1";
+
   const stopWorkByZone = useMemo(() => {
     const byZone = new Map<string, "active" | "cleared">();
     for (const event of events) {
@@ -171,7 +189,7 @@ export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps)
           <>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
               {view === "map" ? (
-                <LazyGeoMap zones={mapZones} selectedId={selectedId} onSelect={toggleZone} />
+                <LazyGeoMap zones={mapZones} reports={reportPins} orbit={orbit} selectedId={selectedId} onSelect={toggleZone} />
               ) : (
                 <TerminalMap zones={mapZones} selectedId={selectedId} onSelect={toggleZone} />
               )}
