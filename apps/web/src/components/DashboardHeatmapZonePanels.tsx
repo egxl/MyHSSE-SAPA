@@ -134,6 +134,11 @@ export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps)
     [reportQueue.data],
   );
   const orbit = searchParams.get("orbit") === "1";
+  // ?focus=<zoneId> (demo script) selects a zone so the map centres on it.
+  const focusParam = searchParams.get("focus");
+  useEffect(() => {
+    if (focusParam) setSelectedId(focusParam);
+  }, [focusParam]);
 
   const stopWorkByZone = useMemo(() => {
     const byZone = new Map<string, "active" | "cleared">();

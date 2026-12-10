@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api";
 import { broadcastChanged } from "../lib/demoSync";
 import { SIM_SCORES_BY_PRESET } from "./simScores";
-import type { DemoAction, DemoStep } from "./script";
+import { dashboardPathFor, type DemoAction, type DemoStep } from "./script";
 import type { ScenarioName } from "./scenarios";
 
 /** Tiny valid JPEG-ish data URL; the simulated AI ignores pixel content. */
@@ -19,6 +19,8 @@ export interface StepContext {
   navigateDashboard(path: string): void;
   currentWorker(): string;
   currentOfficer(): string;
+  /** True while autoplay runs: the dashboard map keeps a slow idle orbit. */
+  orbit?(): boolean;
 }
 
 function asHeaders(myhsseId: string): HeadersInit {
@@ -141,9 +143,10 @@ export async function runStep(
     if (workerAs !== ctx.currentWorker()) ctx.setWorker(workerAs, step.worker.path);
     else ctx.navigateWorker(step.worker.path);
   }
-  if (step.dashboard) {
-    if (officerAs !== ctx.currentOfficer()) ctx.setOfficer(officerAs, step.dashboard.path);
-    else ctx.navigateDashboard(step.dashboard.path);
+  const dashboardPath = dashboardPathFor(step, { orbit: ctx.orbit?.() ?? false });
+  if (dashboardPath) {
+    if (officerAs !== ctx.currentOfficer()) ctx.setOfficer(officerAs, dashboardPath);
+    else ctx.navigateDashboard(dashboardPath);
   }
   broadcastChanged();
 }

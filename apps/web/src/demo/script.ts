@@ -24,6 +24,8 @@ export interface DemoStep {
   /** Worker pane target: optional identity switch and the path to show. */
   worker?: { as?: string; path: string };
   dashboard?: { as?: string; path: string };
+  /** Zone the dashboard map centres on (adds ?focus= to the dashboard path). */
+  focusZone?: string;
   /** Run in order, each as the pane user named by the action's `actor` (default: the pane that acts). */
   actions?: DemoAction[];
   /** How long autoplay stays on this step. Default 8 s. */
@@ -31,6 +33,20 @@ export interface DemoStep {
 }
 
 export const DEFAULT_STEP_DURATION_MS = 8000;
+
+/**
+ * Dashboard path for a step: the step's own path plus `focus` for its zone, and `orbit=1`
+ * while autoplay runs so the map keeps a slow idle drift. Existing query params are kept.
+ */
+export function dashboardPathFor(step: DemoStep, options: { orbit?: boolean } = {}): string | null {
+  if (!step.dashboard) return null;
+  const [path, query = ""] = step.dashboard.path.split("?");
+  const params = new URLSearchParams(query);
+  if (step.focusZone && params.get("view") === "map") params.set("focus", step.focusZone);
+  if (options.orbit && params.get("view") === "map") params.set("orbit", "1");
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
+}
 
 export const DEMO_STEPS: DemoStep[] = [
   {
@@ -103,7 +119,8 @@ export const DEMO_STEPS: DemoStep[] = [
     ],
     actions: [{ kind: "pingZone", zoneId: "zone-lapangan-c" }],
     worker: { path: "/worker" },
-    dashboard: { path: "/dashboard" },
+    dashboard: { path: "/dashboard?view=map" },
+    focusZone: "zone-lapangan-c",
   },
   {
     id: "report",
@@ -122,7 +139,8 @@ export const DEMO_STEPS: DemoStep[] = [
       },
     ],
     worker: { path: "/worker/lapor" },
-    dashboard: { path: "/dashboard" },
+    dashboard: { path: "/dashboard?view=map" },
+    focusZone: "zone-blok-c3",
   },
   {
     id: "stop-work",
@@ -134,7 +152,8 @@ export const DEMO_STEPS: DemoStep[] = [
     ],
     actions: [{ kind: "stopWork", zoneId: "zone-blok-c3", hazardType: "unstable_load" }],
     worker: { path: "/worker/stop-work" },
-    dashboard: { path: "/dashboard" },
+    dashboard: { path: "/dashboard?view=map" },
+    focusZone: "zone-blok-c3",
     durationMs: 10_000,
   },
   {

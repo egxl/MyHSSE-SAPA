@@ -92,6 +92,7 @@ export function DemoStagePage() {
           },
           navigateWorker: (path) => workerPane.current?.navigate(path),
           navigateDashboard: (path) => dashboardPane.current?.navigate(path),
+          orbit: () => script.autoplay,
         }, setError);
         if (scenario) dispatch({ type: "scenarioApplied", scenario });
       } catch (caught) {

@@ -36,6 +36,8 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
   const basemap = useBasemapStyle(palette);
   const calibrate = import.meta.env.DEV && new URLSearchParams(window.location.search).get("calibrate") === "1";
   const [anchorVersion, setAnchorVersion] = useState(0);
+  // The map mounts lazily: a zone selected before it exists (demo ?focus=) is flown to on load.
+  const [mapReady, setMapReady] = useState(false);
 
   const layouts = useMemo(() => Object.fromEntries(zones.map((zone) => [zone.zoneId, zone.layout])), [zones]);
   const bounds = useMemo(() => layoutBounds(layouts), [layouts]);
@@ -68,7 +70,7 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
     if (!zone || !mapRef.current) return;
     const [lng, lat] = zoneCentroid(zone.layout);
     mapRef.current.easeTo({ center: [lng, lat], zoom: Math.max(mapRef.current.getZoom(), 16.5), duration: 700 });
-  }, [selectedId, zones]);
+  }, [selectedId, zones, mapReady]);
 
   // People: one dot per person per zone, fixed positions inside the polygon.
   const peopleGeoJSON = useMemo(
@@ -153,7 +155,10 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
       ref={mapRef}
       mapStyle={basemap.mapStyle}
       onError={basemap.onError}
-      onLoad={basemap.onLoad}
+      onLoad={() => {
+        basemap.onLoad();
+        setMapReady(true);
+      }}
       initialViewState={{ bounds, fitBoundsOptions: { padding: 36 } }}
       interactiveLayerIds={["zones-fill"]}
       onClick={handleClick}

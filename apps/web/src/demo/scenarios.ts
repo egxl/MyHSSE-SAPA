@@ -57,7 +57,8 @@ export const SCENARIOS: Record<ScenarioName, ScenarioInfo> = {
     description: "Joko memicu Stop Work; banner dashboard menyala.",
     worker: JOKO,
     workerPath: "/worker/stop-work",
-    dashboardPath: "/dashboard",
+    // Lands on the real map with the Stop Work marker in focus (the scenario's event is in Blok C3).
+    dashboardPath: "/dashboard?view=map&focus=zone-blok-c3",
   },
   appeal: {
     name: "appeal",
