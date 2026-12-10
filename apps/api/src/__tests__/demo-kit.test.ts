@@ -49,6 +49,50 @@ describe("Demo kit", () => {
     );
   }
 
+  describe("scenarios", () => {
+    async function as<T>(path: string, myhsseId: string): Promise<T> {
+      const res = await app.request(path, { headers: { "X-Demo-As": myhsseId } }, env);
+      expect(res.status, `${path} as ${myhsseId}`).toBe(200);
+      return res.json() as Promise<T>;
+    }
+    const overview = () => as<{ kpis: Record<string, number> }>("/api/dashboard/overview", "HSSE-01");
+    const scenario = (name: string) => post(`/api/sim/scenario/${name}`);
+
+    it("rejects unknown scenarios", async () => {
+      expect((await scenario("nope")).status).toBe(404);
+    });
+
+    it("fresh keeps the showcase KPIs", async () => {
+      expect((await scenario("fresh")).status).toBe(200);
+      const { kpis } = await overview();
+      expect(kpis).toMatchObject({ workersInArea: 28, pendingReports: 3, activeStopWork: 0, openAppeals: 2, blockedUsers: 1 });
+    });
+
+    it("gate-review puts Joko in the gate queue", async () => {
+      await scenario("gate-review");
+      const { items } = await as<{ items: Array<{ myhsseId: string }> }>("/api/induction/gate-queue", "GATE-01");
+      expect(items).toHaveLength(3);
+      expect(items.some((item) => item.myhsseId === "MH-27-04812")).toBe(true);
+    });
+
+    it("on-shift activates Joko and puts him on the map", async () => {
+      await scenario("on-shift");
+      const { user } = await as<{ user: { accessStatus: string } }>("/api/auth/me", "MH-27-04812");
+      expect(user.accessStatus).toBe("active");
+      expect((await overview()).kpis.workersInArea).toBe(29);
+    });
+
+    it("stop-work raises an active Stop Work", async () => {
+      await scenario("stop-work");
+      expect((await overview()).kpis.activeStopWork).toBe(1);
+    });
+
+    it("appeal adds a pending appeal for Andi", async () => {
+      await scenario("appeal");
+      expect((await overview()).kpis.openAppeals).toBe(3);
+    });
+  });
+
   describe("X-Demo-As", () => {
     async function me(headers: Record<string, string>, e: Env = env) {
       return app.request("/api/auth/me", { headers }, e);
