@@ -2,7 +2,7 @@ import { DEFAULT_CALIBRATION } from "@sapa/shared";
 import { AlertTriangle, CheckCircle2, CloudSun, FileWarning, MapPin } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCurrentUser, useMyPoints, useSimState, useWeatherInfoK3, useZones, type PointsMeResponse } from "../lib/api";
-import { AppleButton, GlassCard, SectionHeader, TierLabel } from "../ui/primitives";
+import { AppleButton, EmptyState, GlassCard, SectionHeader, TierLabel, TierRing } from "../ui/primitives";
 import { formatK3Time, reportCategoryLabel } from "./InfoK3Page";
 
 const number = new Intl.NumberFormat("id-ID");
@@ -18,6 +18,15 @@ const FOCUS_STATUS = {
   pending: "Belum selesai",
 };
 const detailLink = "type-subhead font-semibold text-[var(--tint-primary)]";
+
+/** Share of the way from the current tier's floor to the next tier (1 at the top tier). */
+function tierProgress(points: Pick<PointsMeResponse, "tier" | "nextTier" | "points90d" | "pointsToNextTier">): number {
+  if (!points.nextTier) return 1;
+  const tiers = DEFAULT_CALIBRATION.tiers;
+  const floor = points.tier === "Bronze" ? 0 : tiers[points.tier.toLowerCase() as keyof typeof tiers];
+  const span = points.points90d - floor + points.pointsToNextTier;
+  return span > 0 ? (points.points90d - floor) / span : 0;
+}
 
 function TodayMissions({ missions, inductionPoints }: {
   missions: PointsMeResponse["todayMissions"];
@@ -50,7 +59,13 @@ function TodayMissions({ missions, inductionPoints }: {
             Laporan hari ini
           </h3>
           {missions.recentReports.length === 0 ? (
-            <p className="type-subhead text-[var(--text-secondary)]">Belum ada laporan hari ini.</p>
+            <EmptyState
+              icon={FileWarning}
+              className="py-3"
+              title="Belum ada laporan hari ini"
+              description="Lihat bahaya atau pelanggaran? Satu laporan valid bernilai poin."
+              action={<Link to="/worker/lapor" className={detailLink}>Tegur / lapor</Link>}
+            />
           ) : (
             <ul className="space-y-2">
               {missions.recentReports.map((report) => (
@@ -107,19 +122,21 @@ export function BerandaPage() {
       <h1 className="type-large-title">Beranda</h1>
 
       <GlassCard padding="lg" className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="type-title-2 break-words">{user.name}</h2>
             <p className="type-subhead text-[var(--text-secondary)]">{user.workerType}</p>
           </div>
           {data && (
-            <div className="text-right">
-              <TierLabel tier={data.tier} />
-              <p className="type-title-1 apple-tabular mt-0.5">
-                {number.format(data.points90d)}{" "}
-                <span className="type-subhead font-normal text-[var(--text-secondary)]">poin</span>
-              </p>
-            </div>
+            <TierRing
+              tier={data.tier}
+              progress={tierProgress(data)}
+              label={`${number.format(data.points90d)} poin, tier ${data.tier}${data.nextTier ? `, ${number.format(data.pointsToNextTier)} poin lagi menuju ${data.nextTier}` : ""}`}
+            >
+              <p className="type-title-2 apple-tabular leading-none">{number.format(data.points90d)}</p>
+              <p className="type-caption text-[var(--text-secondary)]">poin</p>
+              <TierLabel tier={data.tier} className="mt-0.5" />
+            </TierRing>
           )}
         </div>
         {points.isPending && <p role="status" className="type-subhead text-[var(--text-secondary)]">Memuat poin…</p>}

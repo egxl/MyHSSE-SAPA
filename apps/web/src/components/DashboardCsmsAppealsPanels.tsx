@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ImageOff } from "lucide-react";
+import { ImageOff, Scale } from "lucide-react";
 import { isAppealSlaExpired, type AppealDecision, type SanctionLevel } from "@sapa/shared";
 import {
   ApiError,
@@ -15,7 +15,7 @@ import {
   type DashboardOverviewResponse,
 } from "../lib/api";
 import { formatK3Time, reportCategoryLabel } from "../pages/InfoK3Page";
-import { AppleButton, GlassCard, PhotoLightbox, TierLabel } from "../ui/primitives";
+import { AppleButton, EmptyState, GlassCard, PhotoLightbox, TierLabel } from "../ui/primitives";
 
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const companyTypes = { PBM: "PBM", vendor: "Vendor", koperasi_tkbm: "Koperasi TKBM", angkutan: "Angkutan" };
@@ -195,7 +195,9 @@ function AppealQueue({ reviewerId, isHsse }: { reviewerId: string; isHsse: boole
       {decide.isError && <p role="alert" className="type-subhead text-[var(--k3-danger)]">{appealDecisionError(decide.error)}</p>}
       {decide.isSuccess && <p role="status" className="type-subhead text-[var(--k3-safe)]">{decisionFeedback[decide.data.decision]}</p>}
       {!hasAppeals && !queue.isError && (
-        <p className="type-subhead text-[var(--text-secondary)]">{queue.isPending ? "Memuat antrean banding…" : "Tidak ada banding terbuka."}</p>
+        queue.isPending
+          ? <p className="type-subhead text-[var(--text-secondary)]">Memuat antrean banding…</p>
+          : <EmptyState icon={Scale} tone="safe" title="Tidak ada banding terbuka" description="Banding baru dari pekerja yang disanksi akan muncul di sini." />
       )}
       <ul className="space-y-3">
         {appeals.map((appeal) => {

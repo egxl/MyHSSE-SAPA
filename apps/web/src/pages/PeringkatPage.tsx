@@ -1,56 +1,158 @@
+import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
+import { Building2, Trophy } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useCurrentUser, usePointsLeaderboard, type PointsLeaderboardResponse } from "../lib/api";
-import { AppleButton, GlassCard, SEGMENTED_LIST_CLASS, SEGMENTED_TRIGGER_CLASS, TierLabel } from "../ui/primitives";
+import {
+  AppleButton,
+  EmptyState,
+  GlassCard,
+  SEGMENTED_LIST_CLASS,
+  SEGMENTED_TRIGGER_CLASS,
+  TierLabel,
+  tierColor,
+} from "../ui/primitives";
 
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
+
+type RankRow = PointsLeaderboardResponse["individual"][number];
+
+const LIST_LIMIT = 10;
+// Podium order left to right: 2nd, 1st, 3rd.
+const PODIUM_SLOTS = [
+  { rank: 2, height: "h-16" },
+  { rank: 1, height: "h-24" },
+  { rank: 3, height: "h-12" },
+] as const;
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+}
+
+function Podium({ rows, userId }: { rows: RankRow[]; userId: string }) {
+  return (
+    <ol aria-label="Tiga besar" className="grid grid-cols-3 items-end gap-2 px-1">
+      {PODIUM_SLOTS.map(({ rank, height }) => {
+        const row = rows[rank - 1];
+        if (!row) return <li key={rank} aria-hidden="true" />;
+        const color = tierColor(row.tier);
+        return (
+          <li key={row.userId} value={rank} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+            <span
+              aria-hidden="true"
+              className={`grid place-items-center rounded-full type-headline ${rank === 1 ? "h-16 w-16" : "h-12 w-12"}`}
+              style={{
+                color,
+                backgroundColor: `color-mix(in srgb, ${color} 18%, var(--bg-surface))`,
+                boxShadow: `0 0 0 2px ${color}`,
+              }}
+            >
+              {initials(row.name)}
+            </span>
+            <p className={`w-full truncate type-footnote ${row.userId === userId ? "font-bold text-[var(--tint-primary)]" : "font-semibold"}`}>
+              {row.name}
+            </p>
+            <p className="type-caption apple-tabular text-[var(--text-secondary)]">{number.format(row.points90d)} poin</p>
+            <div
+              className={`grid w-full place-items-center rounded-t-lg ${height}`}
+              style={{
+                backgroundColor: `color-mix(in srgb, ${color} 22%, var(--bg-surface))`,
+                boxShadow: "var(--card-highlight)",
+              }}
+            >
+              <span className="type-title-2 apple-tabular" style={{ color }}>
+                <span className="sr-only">Peringkat </span>{rank}
+              </span>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function IndividualRow({ row, rank, isMe }: { row: RankRow; rank: number; isMe: boolean }) {
+  return (
+    <li
+      value={rank}
+      className="flex items-start gap-3 px-4 py-3"
+      style={isMe ? { backgroundColor: "color-mix(in srgb, var(--tint-primary) 12%, transparent)" } : undefined}
+    >
+      <span className="w-7 shrink-0 text-right type-headline apple-tabular text-[var(--text-secondary)]">
+        {rank}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`break-words type-body ${isMe ? "font-semibold" : ""}`}>
+          {row.name}
+          {isMe && (
+            <span className="ml-2 type-footnote font-semibold text-[var(--tint-primary)]">
+              Anda
+            </span>
+          )}
+        </p>
+        <p className="break-words type-footnote text-[var(--text-secondary)]">
+          {row.workerType}{row.companyName && ` · ${row.companyName}`}
+        </p>
+      </div>
+      <div className="shrink-0 space-y-0.5 text-right">
+        <TierLabel tier={row.tier} />
+        <p className="type-subhead font-semibold apple-tabular">{number.format(row.points90d)} poin</p>
+      </div>
+    </li>
+  );
+}
 
 function IndividualRankings({ rows, userId }: {
   rows: PointsLeaderboardResponse["individual"];
   userId: string;
 }) {
+  const [showAll, setShowAll] = useState(false);
+
   if (rows.length === 0) {
-    return <GlassCard className="type-subhead text-[var(--text-secondary)]">Belum ada peringkat individu.</GlassCard>;
+    return (
+      <GlassCard padding="none">
+        <EmptyState icon={Trophy} title="Belum ada peringkat" description="Selesaikan induksi dan laporkan bahaya untuk mengumpulkan poin." />
+      </GlassCard>
+    );
   }
 
+  const listed = showAll ? rows : rows.slice(0, LIST_LIMIT);
+  const myIndex = rows.findIndex((row) => row.userId === userId);
+  const pinMe = !showAll && myIndex >= LIST_LIMIT;
+
   return (
-    <GlassCard inset>
-      <ol className="grouped-rows">
-        {rows.map((row, index) => {
-          const isMe = row.userId === userId;
-          return (
-            <li key={row.userId} className="flex items-start gap-3 px-4 py-3">
-              <span className="w-7 shrink-0 text-right type-headline apple-tabular text-[var(--text-secondary)]">
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={`break-words type-body ${isMe ? "font-semibold" : ""}`}>
-                  {row.name}
-                  {isMe && (
-                    <span className="ml-2 type-footnote font-semibold text-[var(--tint-primary)]">
-                      Anda
-                    </span>
-                  )}
-                </p>
-                <p className="break-words type-footnote text-[var(--text-secondary)]">
-                  {row.workerType}{row.companyName && ` · ${row.companyName}`}
-                </p>
-              </div>
-              <div className="shrink-0 space-y-0.5 text-right">
-                <TierLabel tier={row.tier} />
-                <p className="type-subhead font-semibold apple-tabular">{number.format(row.points90d)} poin</p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </GlassCard>
+    <div className="space-y-4">
+      <Podium rows={rows} userId={userId} />
+      <GlassCard inset>
+        <ol className="grouped-rows">
+          {listed.map((row, index) => (
+            <IndividualRow key={row.userId} row={row} rank={index + 1} isMe={row.userId === userId} />
+          ))}
+        </ol>
+      </GlassCard>
+      {pinMe && (
+        <GlassCard inset>
+          <ol aria-label="Posisi Anda">
+            <IndividualRow row={rows[myIndex]} rank={myIndex + 1} isMe />
+          </ol>
+        </GlassCard>
+      )}
+      {rows.length > LIST_LIMIT && (
+        <AppleButton variant="ghost" size="sm" className="w-full" onClick={() => setShowAll((value) => !value)}>
+          {showAll ? `Tampilkan ${LIST_LIMIT} teratas` : `Tampilkan semua (${number.format(rows.length)})`}
+        </AppleButton>
+      )}
+    </div>
   );
 }
 
 function CompanyRankings({ rows }: { rows: PointsLeaderboardResponse["companies"] }) {
   if (rows.length === 0) {
-    return <GlassCard className="type-subhead text-[var(--text-secondary)]">Belum ada peringkat perusahaan.</GlassCard>;
+    return (
+      <GlassCard padding="none">
+        <EmptyState icon={Building2} title="Belum ada peringkat perusahaan" description="Skor CSMS muncul setelah pekerja mulai mengumpulkan poin." />
+      </GlassCard>
+    );
   }
 
   return (

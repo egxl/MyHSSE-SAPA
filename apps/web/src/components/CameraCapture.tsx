@@ -52,34 +52,241 @@ function compressCanvasToJpeg(canvas: HTMLCanvasElement): string {
   return dataUrl;
 }
 
-function buildSimulatedJpeg(title: string): string {
+type SimulatedScene = "selfie" | "boots" | "none";
+
+const SIM_W = 320;
+const SIM_H = 240;
+const CONTAINER_COLORS = ["#C0392B", "#1F6FB2", "#2E8B57", "#D68910", "#7D3C98", "#566573"];
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Morning sky over a row of stacked containers and a quay crane: the terminal backdrop. */
+function drawTerminalBackdrop(ctx: CanvasRenderingContext2D, horizon: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, "#7FB3D5");
+  sky.addColorStop(1, "#D6EAF8");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, SIM_W, horizon);
+
+  // Quay crane silhouette.
+  ctx.strokeStyle = "#34495E";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(250, horizon);
+  ctx.lineTo(250, 40);
+  ctx.moveTo(290, horizon);
+  ctx.lineTo(290, 40);
+  ctx.moveTo(200, 44);
+  ctx.lineTo(318, 44);
+  ctx.stroke();
+
+  // Container stacks.
+  let colorIndex = 0;
+  for (let x = -10; x < SIM_W; x += 44) {
+    const rows = 2 + ((x / 44) % 3 === 0 ? 1 : 0);
+    for (let row = 0; row < rows; row += 1) {
+      ctx.fillStyle = CONTAINER_COLORS[colorIndex++ % CONTAINER_COLORS.length];
+      ctx.fillRect(x, horizon - (row + 1) * 18, 42, 17);
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      for (let rib = 4; rib < 42; rib += 6) ctx.fillRect(x + rib, horizon - (row + 1) * 18 + 2, 1, 13);
+    }
+  }
+
+  ctx.fillStyle = "#7B7D7D";
+  ctx.fillRect(0, horizon, SIM_W, SIM_H - horizon);
+}
+
+function drawWorkerSelfie(ctx: CanvasRenderingContext2D) {
+  drawTerminalBackdrop(ctx, 150);
+  const cx = SIM_W / 2;
+  // Lift the figure so the vest clears the caption strip.
+  ctx.save();
+  ctx.translate(0, -34);
+
+  // Vest over shirt.
+  ctx.fillStyle = "#1B2631";
+  roundedRect(ctx, cx - 78, 168, 156, 90, 36);
+  ctx.fill();
+  ctx.fillStyle = "#F39C12";
+  roundedRect(ctx, cx - 74, 172, 60, 80, 24);
+  ctx.fill();
+  roundedRect(ctx, cx + 14, 172, 60, 80, 24);
+  ctx.fill();
+  ctx.fillStyle = "#ECF0F1";
+  ctx.fillRect(cx - 74, 204, 60, 7);
+  ctx.fillRect(cx + 14, 204, 60, 7);
+  ctx.fillRect(cx - 74, 222, 60, 7);
+  ctx.fillRect(cx + 14, 222, 60, 7);
+
+  // Neck and face.
+  ctx.fillStyle = "#C68E5E";
+  ctx.fillRect(cx - 14, 150, 28, 26);
+  ctx.beginPath();
+  ctx.ellipse(cx, 120, 38, 44, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2C3E50";
+  ctx.beginPath();
+  ctx.arc(cx - 13, 120, 3.5, 0, Math.PI * 2);
+  ctx.arc(cx + 13, 120, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#8E5B3A";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, 136, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // Hard hat with brim.
+  ctx.fillStyle = "#F7DC6F";
+  ctx.beginPath();
+  ctx.ellipse(cx, 96, 44, 36, 0, Math.PI, 0);
+  ctx.fill();
+  roundedRect(ctx, cx - 54, 90, 108, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = "#D4AC0D";
+  ctx.fillRect(cx - 4, 62, 8, 30);
+  ctx.restore();
+}
+
+function drawSafetyBoots(ctx: CanvasRenderingContext2D) {
+  const floor = ctx.createLinearGradient(0, 0, 0, SIM_H);
+  floor.addColorStop(0, "#909497");
+  floor.addColorStop(1, "#5D6D7E");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, SIM_W, SIM_H);
+  // Painted walkway line.
+  ctx.fillStyle = "#F4D03F";
+  ctx.fillRect(0, 196, SIM_W, 10);
+
+  const drawBoot = (x: number) => {
+    // Trouser leg.
+    ctx.fillStyle = "#1C2833";
+    ctx.fillRect(x + 8, 20, 52, 90);
+    ctx.fillStyle = "#ECF0F1";
+    ctx.fillRect(x + 8, 74, 52, 6);
+    // Shaft and foot.
+    ctx.fillStyle = "#212121";
+    roundedRect(ctx, x + 4, 100, 60, 70, 10);
+    ctx.fill();
+    roundedRect(ctx, x + 4, 140, 104, 44, 18);
+    ctx.fill();
+    // Steel toe cap and sole.
+    ctx.fillStyle = "#616A6B";
+    roundedRect(ctx, x + 70, 146, 38, 30, 14);
+    ctx.fill();
+    ctx.fillStyle = "#B9770E";
+    ctx.fillRect(x + 2, 180, 108, 8);
+  };
+  drawBoot(28);
+  drawBoot(168);
+}
+
+function drawIncidentScene(ctx: CanvasRenderingContext2D) {
+  drawTerminalBackdrop(ctx, 140);
+  // Lane markings.
+  ctx.strokeStyle = "#F4F6F7";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 10]);
+  ctx.beginPath();
+  ctx.moveTo(0, 200);
+  ctx.lineTo(SIM_W, 180);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Truck crossing the lane.
+  ctx.fillStyle = "#2471A3";
+  roundedRect(ctx, 150, 140, 52, 38, 6);
+  ctx.fill();
+  ctx.fillStyle = "#AED6F1";
+  ctx.fillRect(176, 146, 20, 14);
+  ctx.fillStyle = "#B03A2E";
+  ctx.fillRect(196, 128, 110, 50);
+  ctx.fillStyle = "#17202A";
+  for (const wheel of [168, 220, 286]) {
+    ctx.beginPath();
+    ctx.arc(wheel, 182, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Worker walking in the lane (the hazard).
+  ctx.fillStyle = "#C68E5E";
+  ctx.beginPath();
+  ctx.arc(82, 150, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#F39C12";
+  roundedRect(ctx, 71, 160, 22, 30, 5);
+  ctx.fill();
+  ctx.fillStyle = "#1C2833";
+  ctx.fillRect(73, 190, 7, 22);
+  ctx.fillRect(84, 190, 7, 22);
+
+  // Warning triangle.
+  ctx.fillStyle = "#F1C40F";
+  ctx.beginPath();
+  ctx.moveTo(40, 30);
+  ctx.lineTo(66, 76);
+  ctx.lineTo(14, 76);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#17202A";
+  ctx.font = "bold 28px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("!", 40, 72);
+  ctx.textAlign = "start";
+}
+
+/**
+ * Demo stand-in when no camera is available: an illustrated scene (worker selfie with PPE,
+ * safety boots, or a terminal hazard) with a "SIMULASI" tag, so screens look like real photos.
+ */
+function buildSimulatedJpeg(title: string, scene: SimulatedScene): string {
   const canvas = document.createElement("canvas");
-  canvas.width = 240;
-  canvas.height = 180;
+  canvas.width = SIM_W;
+  canvas.height = SIM_H;
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    ctx.fillStyle = "#2C2C2E";
-    ctx.fillRect(0, 0, 240, 180);
+    if (scene === "selfie") drawWorkerSelfie(ctx);
+    else if (scene === "boots") drawSafetyBoots(ctx);
+    else drawIncidentScene(ctx);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(10, 10, 220, 160);
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "bold 14px system-ui, sans-serif";
-    ctx.fillText("SAPA SIMULASI", 22, 46);
-
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(title.slice(0, 28), 22, 74);
-
-    ctx.fillStyle = "rgba(255,255,255,0.68)";
+    // Caption strip: what this photo is, when, and that it is simulated.
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(0, SIM_H - 26, SIM_W, 26);
+    // Local wall-clock time, as a phone camera would stamp it.
+    const stamp = new Date().toLocaleString("sv-SE").slice(0, 16);
     ctx.font = "10px system-ui, sans-serif";
-    ctx.fillText(new Date().toISOString().slice(0, 19).replace("T", " "), 22, 148);
+    const stampWidth = ctx.measureText(stamp).width;
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.textAlign = "right";
+    ctx.fillText(stamp, SIM_W - 10, SIM_H - 9);
+    ctx.textAlign = "start";
+
+    // Title fills the rest of the strip, ellipsized so it never runs into the time.
+    ctx.font = "bold 11px system-ui, sans-serif";
+    const maxTitleWidth = SIM_W - 30 - stampWidth;
+    let caption = title;
+    while (caption.length > 1 && ctx.measureText(caption).width > maxTitleWidth) caption = caption.slice(0, -1);
+    if (caption !== title) caption = `${caption.slice(0, -1).trimEnd()}…`;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(caption, 10, SIM_H - 9);
+
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    roundedRect(ctx, 8, 8, 74, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.fillText("SIMULASI", 20, 22);
   }
 
-  return canvas.toDataURL("image/jpeg", 0.65);
+  return canvas.toDataURL("image/jpeg", 0.72);
 }
 
 function FramingGuideOverlay({ guide }: { guide: "selfie" | "boots" }) {
@@ -234,7 +441,7 @@ export function CameraCapture({
   const handleSnap = () => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-      const fallback = buildSimulatedJpeg(simulationLabel ?? label);
+      const fallback = buildSimulatedJpeg(simulationLabel ?? label, guide);
       onCapture(fallback, { simulated: true });
       stopStream();
       return;
@@ -262,7 +469,7 @@ export function CameraCapture({
   };
 
   const handleUseSimulation = () => {
-    const dataUrl = buildSimulatedJpeg(simulationLabel ?? label);
+    const dataUrl = buildSimulatedJpeg(simulationLabel ?? label, guide);
     onCapture(dataUrl, { simulated: true });
     stopStream();
   };

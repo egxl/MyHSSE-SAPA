@@ -178,7 +178,7 @@ Each phase can be shown on its own.
 | --- | --- | --- |
 | 1 | Bugs B1–B5, B8 (done 2026-12-10; B10 moved to Phase 2) | Small |
 | 2 | Showcase seed (section 3), B10, and `trends7d` in the overview API (done 2026-12-10; Joko starts at 165 points so the demo takes him past Silver) | Medium |
-| 3 | Visual design (section 4), B9, B11 | Medium |
+| 3 | Visual design (section 4), B9, B11 (done 2026-12-10; B11 uses drawn canvas scenes, not stock photos) | Medium |
 | 4 | Motion M1–M7 | Medium |
 | 5 | 3D terminal map (option A + B fallback), dashboard code-split | Large |
 | 6 | Rehearsal pass: run the demo script on a phone and a laptop; cover the flows the audit missed | Small |

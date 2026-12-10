@@ -51,7 +51,7 @@ export function DashboardShell({ children, onSwitchAccount }: DashboardShellProp
 
   return (
     <div
-      className="min-h-dvh flex flex-col"
+      className="canvas-glow min-h-dvh flex flex-col"
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       <header
