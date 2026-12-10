@@ -10,6 +10,27 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon-32x32.png", "apple-touch-icon.png"],
+      workbox: {
+        // The map is lazy and heavy: keep MapLibre and its chunks out of the install precache.
+        globIgnores: ["**/GeoTerminalMap-*", "**/GeoMiniMap-*", "**/maplibre*", "**/geo-*.css"],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.hostname === "tiles.openfreemap.org",
+            handler: "CacheFirst",
+            options: {
+              cacheName: "openfreemap-tiles",
+              expiration: { maxEntries: 500, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            // Map code is cached on first use so the map still opens offline afterwards.
+            urlPattern: ({ url }) => /\/assets\/(GeoTerminalMap|GeoMiniMap|maplibre|geo)[^/]*\.(js|css|mjs)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: { cacheName: "map-code", expiration: { maxEntries: 20 } },
+          },
+        ],
+      },
       manifest: {
         name: "SAPA — Saling Peduli, Aman!",
         short_name: "SAPA",

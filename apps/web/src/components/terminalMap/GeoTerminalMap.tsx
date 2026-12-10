@@ -1,20 +1,16 @@
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import MapGL, { Layer, Marker, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
 import type { CircleLayerSpecification, FillLayerSpecification, LineLayerSpecification } from "maplibre-gl";
+import { CalibrateOverlay } from "./CalibrateOverlay";
+import { useBasemapStyle } from "./useBasemapStyle";
 import { layoutBounds, layoutToGeoJSON, worldToLngLat, zoneCentroid } from "./geo";
 import type { MapPalette } from "./palette";
 import { HEAT_LEVEL_VAR, seededRandom, workerDotPositions, type MapZone } from "./zoneLayout";
 
 export const OSM_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 
-/** OpenFreeMap styles (checked 2026-12-11: positron, bright, liberty, dark and fiord answer 200). */
-export const MAP_STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron";
-export const MAP_STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
-
-export function mapStyleUrl(dark: boolean): string {
-  return dark ? MAP_STYLE_DARK : MAP_STYLE_LIGHT;
-}
+export { MAP_STYLE_DARK, MAP_STYLE_LIGHT, mapStyleUrl } from "./mapStyle";
 
 /** A hazard report pin: one per pending report group, placed deterministically inside its zone. */
 export interface MapReportPin {
@@ -37,6 +33,9 @@ const LEVEL_COLOR = (palette: MapPalette) => ({ low: palette.safe, mid: palette.
 
 export default function GeoTerminalMap({ zones, reports = [], orbit = false, selectedId, onSelect, palette }: GeoTerminalMapProps) {
   const mapRef = useRef<MapRef>(null);
+  const basemap = useBasemapStyle(palette);
+  const calibrate = import.meta.env.DEV && new URLSearchParams(window.location.search).get("calibrate") === "1";
+  const [anchorVersion, setAnchorVersion] = useState(0);
 
   const layouts = useMemo(() => Object.fromEntries(zones.map((zone) => [zone.zoneId, zone.layout])), [zones]);
   const bounds = useMemo(() => layoutBounds(layouts), [layouts]);
@@ -60,7 +59,8 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
         };
       }),
     };
-  }, [layouts, zones, palette, selectedId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layouts, zones, palette, selectedId, anchorVersion]);
 
   // Selecting a zone eases the camera to it.
   useEffect(() => {
@@ -82,7 +82,8 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
         })),
       ),
     }),
-    [zones],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [zones, anchorVersion],
   );
 
   const reportPins = useMemo(() => {
@@ -146,9 +147,13 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
   };
 
   return (
+    <>
+    {calibrate && <CalibrateOverlay onChange={() => setAnchorVersion((value) => value + 1)} />}
     <MapGL
       ref={mapRef}
-      mapStyle={mapStyleUrl(palette.dark)}
+      mapStyle={basemap.mapStyle}
+      onError={basemap.onError}
+      onLoad={basemap.onLoad}
       initialViewState={{ bounds, fitBoundsOptions: { padding: 36 } }}
       interactiveLayerIds={["zones-fill"]}
       onClick={handleClick}
@@ -209,5 +214,6 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
         );
       })}
     </MapGL>
+    </>
   );
 }

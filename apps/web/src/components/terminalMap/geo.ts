@@ -41,11 +41,18 @@ export function formatAnchor(anchor: TerminalAnchor): string {
 export const TERMINAL_ANCHOR: TerminalAnchor =
   parseAnchor(import.meta.env.VITE_TERMINAL_ANCHOR) ?? DEFAULT_ANCHOR;
 
+/** Anchor in use. Only the dev-only ?calibrate=1 overlay changes it at runtime. */
+let activeAnchor: TerminalAnchor = TERMINAL_ANCHOR;
+export const getActiveAnchor = (): TerminalAnchor => activeAnchor;
+export function setActiveAnchor(anchor: TerminalAnchor): void {
+  activeAnchor = anchor;
+}
+
 const METERS_PER_DEG_LAT = 110_574;
 const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
 
 /** World point (x east, z towards land) to [lng, lat]. */
-export function worldToLngLat(x: number, z: number, anchor: TerminalAnchor = TERMINAL_ANCHOR): [number, number] {
+export function worldToLngLat(x: number, z: number, anchor: TerminalAnchor = activeAnchor): [number, number] {
   const east = x * anchor.metersPerUnit;
   const north = -z * anchor.metersPerUnit;
   const theta = (anchor.bearingDeg * Math.PI) / 180;
@@ -67,7 +74,7 @@ export type ZoneFeature = Feature<Polygon, ZoneFeatureProps>;
 /** One closed rectangle ring (first point repeated) per zone. */
 export function layoutToGeoJSON(
   layout: Record<string, ZoneLayout> = ZONE_LAYOUT,
-  anchor: TerminalAnchor = TERMINAL_ANCHOR,
+  anchor: TerminalAnchor = activeAnchor,
 ): FeatureCollection<Polygon, ZoneFeatureProps> {
   const features: ZoneFeature[] = Object.entries(layout).map(([code, zone]) => {
     const { x, z, w, d } = zone;
@@ -89,7 +96,7 @@ export function layoutToGeoJSON(
 }
 
 /** Zone centre as [lng, lat]. */
-export function zoneCentroid(zone: ZoneLayout, anchor: TerminalAnchor = TERMINAL_ANCHOR): [number, number] {
+export function zoneCentroid(zone: ZoneLayout, anchor: TerminalAnchor = activeAnchor): [number, number] {
   return worldToLngLat(zone.x, zone.z, anchor);
 }
 
@@ -109,7 +116,7 @@ export function zoneAtPoint(
   lng: number,
   lat: number,
   layout: Record<string, ZoneLayout> = ZONE_LAYOUT,
-  anchor: TerminalAnchor = TERMINAL_ANCHOR,
+  anchor: TerminalAnchor = activeAnchor,
 ): string | null {
   for (const feature of layoutToGeoJSON(layout, anchor).features) {
     if (pointInRing(lng, lat, feature.geometry.coordinates[0]!)) return feature.properties.code;
@@ -120,7 +127,7 @@ export function zoneAtPoint(
 /** Bounding box [west, south, east, north] of all zones. */
 export function layoutBounds(
   layout: Record<string, ZoneLayout> = ZONE_LAYOUT,
-  anchor: TerminalAnchor = TERMINAL_ANCHOR,
+  anchor: TerminalAnchor = activeAnchor,
 ): [number, number, number, number] {
   let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
   for (const feature of layoutToGeoJSON(layout, anchor).features) {

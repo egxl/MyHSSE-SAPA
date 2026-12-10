@@ -1,7 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
 import MapGL, { Layer, Marker, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
-import { mapStyleUrl } from "./GeoTerminalMap";
+import { useBasemapStyle } from "./useBasemapStyle";
 import { layoutBounds, layoutToGeoJSON, worldToLngLat, zoneCentroid } from "./geo";
 import type { MapPalette } from "./palette";
 import { ZONE_LAYOUT, seededRandom } from "./zoneLayout";
@@ -32,6 +32,7 @@ function youAreHere(code: string): [number, number] {
 
 export default function GeoMiniMap({ zones, zoneId, palette, interactive = false, onPick }: GeoMiniMapProps) {
   const mapRef = useRef<MapRef>(null);
+  const basemap = useBasemapStyle(palette);
   const known = useMemo(() => zones.filter((zone) => ZONE_LAYOUT[zone.code]), [zones]);
   const current = known.find((zone) => zone.id === zoneId) ?? null;
   const idByCode = useMemo(() => new Map(known.map((zone) => [zone.code, zone.id])), [known]);
@@ -65,7 +66,9 @@ export default function GeoMiniMap({ zones, zoneId, palette, interactive = false
   return (
     <MapGL
       ref={mapRef}
-      mapStyle={mapStyleUrl(palette.dark)}
+      mapStyle={basemap.mapStyle}
+      onError={basemap.onError}
+      onLoad={basemap.onLoad}
       initialViewState={{ bounds, fitBoundsOptions: { padding: 24 } }}
       interactive={interactive}
       interactiveLayerIds={onPick ? ["mini-fill"] : []}
