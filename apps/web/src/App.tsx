@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useScenarioParam } from "./demo/useScenarioParam";
 import { EmbedBridge } from "./components/demo/EmbedBridge";
 import { DemoKeyPrompt } from "./components/demo/DemoKeyPrompt";
+import { GuestSessionGuard } from "./components/demo/GuestSessionGuard";
+import { JoinPage } from "./pages/JoinPage";
 import { BerandaPage } from "./pages/BerandaPage";
 import { BlockedAppealPage } from "./pages/BlockedAppealPage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
@@ -36,8 +38,10 @@ export function App() {
     <>
     <DemoKeyPrompt />
     <EmbedBridge />
+    <GuestSessionGuard />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/join" element={<JoinPage />} />
 
       <Route element={<WorkerShell />}>
         <Route path="/f1" element={<F1RegistrationPage />} />

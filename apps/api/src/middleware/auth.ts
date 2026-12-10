@@ -35,7 +35,12 @@ export function requireAuth(allowedRoles?: UserRole[]): MiddlewareHandler<AuthEn
     // Demo split-screen: each iframe pane names its own user via `X-Demo-As` (no cookie issued).
     const demoAs = c.req.header(DEMO_AS_HEADER)?.trim();
     let userRow: typeof schema.users.$inferSelect | undefined;
-    if (demoAs && c.env.ENABLE_DEMO_SIM === "true" && isPresenter(c)) {
+    if (demoAs && c.env.ENABLE_DEMO_SIM === "true") {
+      // A pane asking to act as someone needs the presenter key (when one is configured); the
+      // 403 makes the stage ask for it instead of failing as "signed out".
+      if (!isPresenter(c)) {
+        return c.json({ error: "DEMO_KEY_REQUIRED" }, 403);
+      }
       userRow = await db
         .select()
         .from(schema.users)

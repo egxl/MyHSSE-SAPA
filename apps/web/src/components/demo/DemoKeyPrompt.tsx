@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DEMO_KEY_REQUIRED_EVENT, setDemoKey } from "../../lib/api";
+import { isEmbedded } from "../../lib/demoIdentity";
+import { broadcastChanged } from "../../lib/demoSync";
 import { AppleButton, FIELD_CLASS, GlassCard } from "../../ui/primitives";
 
 /**
@@ -13,7 +15,14 @@ export function DemoKeyPrompt() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    const onRequired = () => setOpen(true);
+    // A stage pane is too small for the dialog: hand the request to the stage page instead.
+    const onRequired = () => {
+      if (isEmbedded() && window.parent !== window) {
+        window.parent.postMessage({ type: "sapa-key-required" }, window.location.origin);
+      } else {
+        setOpen(true);
+      }
+    };
     window.addEventListener(DEMO_KEY_REQUIRED_EVENT, onRequired);
     return () => window.removeEventListener(DEMO_KEY_REQUIRED_EVENT, onRequired);
   }, []);
@@ -26,6 +35,8 @@ export function DemoKeyPrompt() {
     setValue("");
     setOpen(false);
     void queryClient.invalidateQueries();
+    // The stage's iframes share this storage; nudge them to retry with the key.
+    broadcastChanged();
   };
 
   return (

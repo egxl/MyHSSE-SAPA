@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { ListChecks, Pause, Play, RotateCcw } from "lucide-react";
+import { ListChecks, Pause, Play, QrCode, RotateCcw } from "lucide-react";
 import { useDemoReset } from "../lib/api";
 import { PhoneFrame } from "../components/demo/PhoneFrame";
 import { isStageHotkey, isTypingTarget } from "../components/demo/EmbedBridge";
 import { ScriptPanel } from "../components/demo/ScriptPanel";
 import { StagePane, type StagePaneHandle } from "../components/demo/StagePane";
+import { JoinQr } from "../components/demo/JoinQr";
 import { KioskCaption } from "../components/demo/KioskCaption";
 import {
   autoplayDelayMs,
@@ -48,6 +49,7 @@ export function DemoStagePage() {
   const [officer, setOfficer] = useState<PaneTarget>({ as: STAGE_OFFICERS[0].myhsseId, path: "/dashboard" });
   const [reloadKey, setReloadKey] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [script, dispatch] = useReducer((state: ReturnType<typeof initialScriptState>, event: Parameters<typeof scriptReducer>[1]) => scriptReducer(state, event), undefined, () => initialScriptState());
@@ -191,6 +193,11 @@ export function DemoStagePage() {
         break;
       case "Escape":
         setPanelOpen(false);
+        setQrOpen(false);
+        break;
+      case "q":
+      case "Q":
+        setQrOpen((open) => !open);
         break;
       case "s":
       case "S":
@@ -286,6 +293,16 @@ export function DemoStagePage() {
           </AppleButton>
           <AppleButton
             size="sm"
+            variant={qrOpen ? "primary" : "secondary"}
+            aria-pressed={qrOpen}
+            title="Kode QR gabung (Q)"
+            onClick={() => setQrOpen((open) => !open)}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            <span>QR</span>
+          </AppleButton>
+          <AppleButton
+            size="sm"
             variant={panelOpen ? "primary" : "secondary"}
             aria-pressed={panelOpen}
             onClick={() => setPanelOpen((open) => !open)}
@@ -344,6 +361,7 @@ export function DemoStagePage() {
         {script.autoplay && script.runId > 0 ? (
           <KioskCaption step={DEMO_STEPS[script.index]!} index={script.index} total={DEMO_STEPS.length} />
         ) : null}
+        {qrOpen ? <JoinQr onClose={() => setQrOpen(false)} /> : null}
         {panelOpen ? <ScriptPanel state={script} running={running} error={error} dispatch={dispatch} /> : null}
       </main>
     </div>

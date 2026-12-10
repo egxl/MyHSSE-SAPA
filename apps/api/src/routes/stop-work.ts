@@ -4,7 +4,7 @@ import {
   StopWorkHazardTypeSchema,
   type CalibrationConfig,
 } from "@sapa/shared";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createD1, schema } from "../db";
 import { requireAuth, type AuthEnv } from "../middleware/auth";
@@ -113,6 +113,18 @@ stopWorkRoutes.post("/", requireAuth(), async (c) => {
       },
       200,
     );
+  }
+
+  // Audience guests may hold one active Stop Work at a time, so the stage cannot be spammed.
+  if (user.myhsseId.startsWith("MH-GUEST-")) {
+    const activeOfGuest = await db
+      .select({ id: schema.stopWorkEvents.id })
+      .from(schema.stopWorkEvents)
+      .where(and(eq(schema.stopWorkEvents.reporterId, user.id), eq(schema.stopWorkEvents.status, "active")))
+      .get();
+    if (activeOfGuest) {
+      return c.json({ error: "GUEST_LIMIT", message: "Stop Work Anda masih aktif." }, 409);
+    }
   }
 
   const zone = await db

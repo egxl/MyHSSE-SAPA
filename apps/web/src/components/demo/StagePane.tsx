@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { DEMO_KEY_REQUIRED_EVENT } from "../../lib/api";
 import type { EmbedMessage } from "./EmbedBridge";
 
 export interface StagePaneHandle {
@@ -69,6 +70,10 @@ export const StagePane = forwardRef<StagePaneHandle, StagePaneProps>(function St
   useEffect(() => {
     const onMessage = (event: MessageEvent<EmbedMessage>) => {
       if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow) return;
+      if (event.data?.type === "sapa-key-required") {
+        window.dispatchEvent(new Event(DEMO_KEY_REQUIRED_EVENT));
+        return;
+      }
       if (event.data?.type === "sapa-activity") {
         onActivityRef.current?.(event.data.kind);
         return;

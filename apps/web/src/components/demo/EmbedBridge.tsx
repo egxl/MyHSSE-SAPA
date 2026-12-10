@@ -10,7 +10,8 @@ export type EmbedMessage =
   | { type: "sapa-ready" }
   | { type: "sapa-key"; key: string }
   | { type: "sapa-activity"; kind: "move" | "input" }
-  | { type: "sapa-cursor"; hidden: boolean };
+  | { type: "sapa-cursor"; hidden: boolean }
+  | { type: "sapa-key-required" };
 
 /** Keys the stage listens for; embedded panes forward them so hotkeys work while a pane has focus. */
 export function isStageHotkey(key: string): boolean {
