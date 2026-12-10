@@ -308,8 +308,25 @@ export function useDemoReset() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries();
+      window.dispatchEvent(new Event(DEMO_RESET_EVENT));
     },
   });
+}
+
+const DEMO_RESET_EVENT = "sapa:demo-reset";
+
+/**
+ * Counter that increases after every successful demo reset, from any button that triggers it.
+ * Use it as a React `key` to drop component-local state (success messages, drafts) on reset.
+ */
+export function useDemoGeneration(): number {
+  const [generation, setGeneration] = useState(0);
+  useEffect(() => {
+    const bump = () => setGeneration((value) => value + 1);
+    window.addEventListener(DEMO_RESET_EVENT, bump);
+    return () => window.removeEventListener(DEMO_RESET_EVENT, bump);
+  }, []);
+  return generation;
 }
 
 export type SimAiPreset = "lolos" | "ragu" | "tidak_lengkap";
@@ -774,6 +791,25 @@ export function useSubmitAppeal() {
         body: JSON.stringify(payload),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sanctions", "my"] }),
+  });
+}
+
+export interface ReportTarget {
+  id: string;
+  myhsseId: string;
+  name: string;
+  workerType: string;
+  companyName: string | null;
+}
+
+/**
+ * Workers the current user can name as the violator in a report (excludes themselves).
+ */
+export function useReportTargets() {
+  return useQuery({
+    queryKey: ["reports", "targets"],
+    queryFn: async () => (await apiFetch<{ targets: ReportTarget[] }>("/api/reports/targets")).targets,
+    staleTime: 5 * 60 * 1000,
   });
 }
 

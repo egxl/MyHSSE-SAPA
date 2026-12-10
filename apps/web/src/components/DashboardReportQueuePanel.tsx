@@ -235,7 +235,7 @@ export function DashboardReportQueuePanel({ isHsse }: DashboardReportQueuePanelP
       if (err instanceof ApiError && err.code === "INVALID_TARGET_USER") {
         setFeedback({
           tone: "danger",
-          text: "ID pelanggar tidak ditemukan. Periksa ID pengguna (mis. user-joko, user-budi, user-andi) atau kosongkan kolom.",
+          text: "ID pelanggar tidak ditemukan. Masukkan ID MyHSSE (mis. MH-27-06219) atau kosongkan kolom.",
         });
         return;
       }

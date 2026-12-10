@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { createD1 } from "../db";
 import { seedDemoDatabase } from "../db/seed";
+import { seedShowcaseData } from "../db/showcase";
 import type { Env } from "../index";
 
 export const simRoutes = new Hono<{ Bindings: Env }>();
@@ -12,5 +13,6 @@ simRoutes.post("/reset", async (c) => {
 
   const db = createD1(c.env.DB);
   await seedDemoDatabase(db);
+  await seedShowcaseData(db);
   return c.json({ ok: true, reset: true });
 });

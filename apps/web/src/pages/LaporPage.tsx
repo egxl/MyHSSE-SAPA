@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ReportCategorySchema, type ReportCategory } from "@sapa/shared";
 import { CameraCapture } from "../components/CameraCapture";
-import { ApiError, useSimState, useZones } from "../lib/api";
+import { ApiError, useReportTargets, useSimState, useZones } from "../lib/api";
 import { invalidateFieldActions, submitFieldAction } from "../lib/offlineQueue";
 import { AppleButton, FIELD_CLASS, GlassCard, SegmentedControl } from "../ui/primitives";
 
@@ -28,6 +28,7 @@ export function LaporPage() {
   const queryClient = useQueryClient();
   const { zoneId: detectedZoneId } = useSimState();
   const { data: zones } = useZones();
+  const { data: reportTargets } = useReportTargets();
   const [selectedZoneId, setSelectedZoneId] = useState("");
   const [category, setCategory] = useState<ReportCategory>("ppe_incomplete");
   const [description, setDescription] = useState("");
@@ -164,13 +165,15 @@ export function LaporPage() {
             </label>
             <label className="block type-subhead font-semibold">
               Pelanggar (jika diketahui)
-              <input className={fieldClass} list="report-targets" placeholder="ID pengguna" value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} />
+              <select className={fieldClass} value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)}>
+                <option value="">Tidak diketahui</option>
+                {reportTargets?.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.name} · {target.myhsseId}{target.companyName ? ` · ${target.companyName}` : ""}
+                  </option>
+                ))}
+              </select>
             </label>
-            <datalist id="report-targets">
-              <option value="user-joko" />
-              <option value="user-budi" />
-              <option value="user-andi" />
-            </datalist>
             {showCamera ? (
               <div className="space-y-1.5">
                 <CameraCapture
@@ -227,7 +230,7 @@ export function LaporPage() {
           {submit.isError && (
             <p role="alert" className="type-subhead text-[var(--k3-danger)]">
               {submit.error instanceof ApiError && submit.error.code === "INVALID_TARGET_USER"
-                ? "ID pelanggar tidak ditemukan. Periksa ID atau kosongkan kolom."
+                ? "Pelanggar tidak ditemukan. Pilih ulang dari daftar atau pilih \"Tidak diketahui\"."
                 : "Laporan gagal dikirim atau disimpan. Coba lagi."}
             </p>
           )}

@@ -10,10 +10,11 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { ApiError, CURRENT_USER_QUERY_KEY, apiFetch } from "../lib/api";
+import { ApiError, CURRENT_USER_QUERY_KEY, DASHBOARD_OVERVIEW_QUERY_KEY, apiFetch } from "../lib/api";
 import { AppleButton, CriticalBadge, GlassCard } from "../ui/primitives";
 
 const STOP_WORK_POLL_MS = 2500;
+const FEEDBACK_TIMEOUT_MS = 6000;
 export const STOP_WORK_ACTIVE_QUERY_KEY = ["stop-work", "active"] as const;
 
 export interface ActiveStopWorkEvent {
@@ -95,6 +96,20 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
   const [hidden, setHidden] = useState(false);
   const [feedback, setFeedback] = useState<BannerFeedback | null>(null);
 
+  // The KPI strip reads the overview query, so refresh it with the banner instead of waiting for its next poll.
+  function refreshStopWorkViews() {
+    void queryClient.invalidateQueries({ queryKey: ["stop-work"] });
+    void queryClient.invalidateQueries({ queryKey: DASHBOARD_OVERVIEW_QUERY_KEY });
+  }
+
+  // Success messages are transient: drop them after a few seconds so they don't outlive the event
+  // (or survive a demo reset). Warnings and errors stay until dismissed.
+  useEffect(() => {
+    if (feedback?.tone !== "safe") return;
+    const timer = window.setTimeout(() => setFeedback(null), FEEDBACK_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
   const activeQuery = useQuery({
     queryKey: STOP_WORK_ACTIVE_QUERY_KEY,
     queryFn: () => apiFetch<ActiveStopWorkResponse>("/api/stop-work/active"),
@@ -130,6 +145,13 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
 
   const activeCount = events.filter((e) => e.status === "active").length;
   const clearedCount = events.filter((e) => e.status === "cleared").length;
+  // Once every event is confirmed safe, work has resumed: drop the alarm styling and say what is left.
+  const isAlarm = activeCount > 0;
+  const bannerTone = isAlarm ? "var(--k3-danger)" : "var(--k3-warn)";
+  const bannerSoft = isAlarm ? "var(--k3-danger-soft)" : "var(--k3-warn-soft)";
+  const bannerTitle = isAlarm
+    ? `Stop Work aktif (${activeCount})`
+    : `Stop Work menunggu validasi (${clearedCount})`;
 
   const clearMutation = useMutation({
     mutationFn: (variables: { eventId: string; zoneName: string }) =>
@@ -141,7 +163,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
         tone: "safe",
         text: `Stop Work di ${variables.zoneName} dikonfirmasi aman. Lanjutkan validasi (+25 atau 0).`,
       });
-      void queryClient.invalidateQueries({ queryKey: ["stop-work"] });
+      refreshStopWorkViews();
     },
     onError: (err, variables) => {
       if (err instanceof ApiError && (err.status === 409 || err.code === "INVALID_STATE")) {
@@ -149,7 +171,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           tone: "warn",
           text: `Status Stop Work di ${variables.zoneName} sudah berubah sebelumnya. Daftar diperbarui.`,
         });
-        void queryClient.invalidateQueries({ queryKey: ["stop-work"] });
+        refreshStopWorkViews();
         return;
       }
       setFeedback({
@@ -175,7 +197,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           ? `Stop Work di ${variables.zoneName} tervalidasi (+${data.pointsAwarded} poin pelapor).`
           : `Stop Work di ${variables.zoneName} dicatat tidak tervalidasi (0 poin, pelapor tidak disanksi).`,
       });
-      void queryClient.invalidateQueries({ queryKey: ["stop-work"] });
+      refreshStopWorkViews();
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
     },
     onError: (err, variables) => {
@@ -184,7 +206,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
           tone: "warn",
           text: `Stop Work di ${variables.zoneName} sudah divalidasi sebelumnya. Daftar diperbarui.`,
         });
-        void queryClient.invalidateQueries({ queryKey: ["stop-work"] });
+        refreshStopWorkViews();
         return;
       }
       setFeedback({
@@ -234,16 +256,16 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
         hidden ? (
           <div
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-            style={{ backgroundColor: "var(--k3-danger-soft)" }}
+            style={{ backgroundColor: bannerSoft }}
           >
             <div className="flex items-center gap-2.5">
               <AlertTriangle
                 aria-hidden="true"
                 className="h-4 w-4 shrink-0"
-                style={{ color: "var(--k3-danger)" }}
+                style={{ color: bannerTone }}
               />
-              <span className="type-subhead font-bold" style={{ color: "var(--k3-danger)" }}>
-                Stop Work aktif ({events.length})
+              <span className="type-subhead font-bold" style={{ color: bannerTone }}>
+                {bannerTitle}
               </span>
               <span className="type-footnote font-medium apple-tabular" style={{ color: "var(--text-secondary)" }}>
                 {activeCount} aktif · {clearedCount} menunggu validasi
@@ -264,12 +286,12 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
             role="region"
             aria-label="Banner Stop Work aktif"
             className="rounded-xl p-4 sm:p-5 space-y-4"
-            style={{ backgroundColor: "var(--k3-danger-soft)" }}
+            style={{ backgroundColor: bannerSoft }}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <CriticalBadge>Siaga K3</CriticalBadge>
+                  {isAlarm && <CriticalBadge>Siaga K3</CriticalBadge>}
                   <span className="type-footnote" style={{ color: "var(--text-secondary)" }}>
                     Pembaruan otomatis 2,5 dtk
                   </span>
@@ -279,13 +301,13 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
                     aria-hidden="true"
                     className="h-5 w-5 shrink-0"
                     strokeWidth={2.4}
-                    style={{ color: "var(--k3-danger)" }}
+                    style={{ color: bannerTone }}
                   />
                   <h2
                     className="type-title-2"
-                    style={{ color: "var(--k3-danger)" }}
+                    style={{ color: bannerTone }}
                   >
-                    Stop Work aktif ({events.length})
+                    {bannerTitle}
                   </h2>
                 </div>
                 <p className="type-subhead apple-tabular" style={{ color: "var(--text-primary)" }}>
