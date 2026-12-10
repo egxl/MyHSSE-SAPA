@@ -25,6 +25,8 @@ export default defineConfig({
       },
     }),
   ],
+  // MapLibre v6 spawns its worker via new URL(import.meta.url); pre-bundling breaks that path.
+  optimizeDeps: { exclude: ["maplibre-gl"] },
   server: {
     proxy: {
       "/api": {
