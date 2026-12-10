@@ -180,7 +180,7 @@ Each phase can be shown on its own.
 | 2 | Showcase seed (section 3), B10, and `trends7d` in the overview API (done 2026-12-10; Joko starts at 165 points so the demo takes him past Silver) | Medium |
 | 3 | Visual design (section 4), B9, B11 (done 2026-12-10; B11 uses drawn canvas scenes, not stock photos) | Medium |
 | 4 | Motion M1–M7 (done 2026-12-10; hold-to-confirm fill uses motion, not a CSS transition) | Medium |
-| 5 | 3D terminal map (option A + B fallback), dashboard code-split | Large |
+| 5 | 3D terminal map (option A + B fallback), dashboard code-split (done 2026-12-10; 3D chunk is 260 kB gzip, over the 150–200 kB estimate; `?map=flat` forces the CSS map) | Large |
 | 6 | Rehearsal pass: run the demo script on a phone and a laptop; cover the flows the audit missed | Small |
 
 Order rationale: phases 1–2 remove most of the "empty" feeling at low risk. Phase 5 is the biggest wow and the

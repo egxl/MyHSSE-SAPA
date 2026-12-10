@@ -358,3 +358,31 @@ body {
     transform: none;
   }
 }
+
+/* Terminal map, CSS fallback (no WebGL or reduced motion). */
+.iso-tile {
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.22),
+    0 2px 0 rgba(0, 0, 0, 0.2),
+    0 3px 0 rgba(0, 0, 0, 0.18),
+    0 8px 14px rgba(0, 0, 0, 0.22);
+  transition: filter 150ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .iso-tile:hover { filter: brightness(1.08); }
+}
+.iso-beacon {
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+  border: 2px solid var(--k3-danger);
+  pointer-events: none;
+}
+.iso-beacon[data-status="cleared"] { border-color: var(--k3-warn); }
+@media (prefers-reduced-motion: no-preference) {
+  .iso-beacon[data-status="active"] { animation: iso-beacon-pulse 1.6s var(--ease-out) infinite; }
+}
+@keyframes iso-beacon-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--k3-danger) 60%, transparent); }
+  to { box-shadow: 0 0 0 16px transparent; }
+}

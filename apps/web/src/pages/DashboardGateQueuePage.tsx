@@ -314,10 +314,8 @@ export function DashboardGateQueuePage() {
       {overview.isError && <p role="alert" className="text-sm text-[var(--k3-danger)]">Ringkasan Dashboard K3 gagal diperbarui.</p>}
       <DashboardKpiStrip kpis={overview.data?.kpis} trends={overview.data?.trends7d} />
       <DashboardWeatherPanel key={`weather-${user.id}`} isHsse={isHsse} gustKnotsAlert={calibration?.gustKnotsAlert} />
-      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
-        <DashboardDangerZonePanel zones={overview.data?.dangerZones} chronology={overview.data?.incidentChronologies90d} />
-        <DashboardHeatmapPanel zones={overview.data?.heatmapZones} />
-      </div>
+      <DashboardHeatmapPanel zones={overview.data?.heatmapZones} dangerZones={overview.data?.dangerZones} />
+      <DashboardDangerZonePanel zones={overview.data?.dangerZones} chronology={overview.data?.incidentChronologies90d} />
 
       {canReviewQueue && (
       <section aria-label="Cek APD perlu ditinjau" className="space-y-5">

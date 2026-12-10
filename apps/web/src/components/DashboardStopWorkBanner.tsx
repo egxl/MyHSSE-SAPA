@@ -37,7 +37,9 @@ export interface ActiveStopWorkEvent {
   validatedAt: string | null;
 }
 
-interface ActiveStopWorkResponse {
+export const fetchActiveStopWork = () => apiFetch<ActiveStopWorkResponse>("/api/stop-work/active");
+
+export interface ActiveStopWorkResponse {
   events: ActiveStopWorkEvent[];
 }
 
@@ -113,7 +115,7 @@ export function DashboardStopWorkBanner({ isHsse }: DashboardStopWorkBannerProps
 
   const activeQuery = useQuery({
     queryKey: STOP_WORK_ACTIVE_QUERY_KEY,
-    queryFn: () => apiFetch<ActiveStopWorkResponse>("/api/stop-work/active"),
+    queryFn: fetchActiveStopWork,
     refetchInterval: STOP_WORK_POLL_MS,
   });
 
