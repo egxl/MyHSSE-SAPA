@@ -8,8 +8,14 @@ const FIELDS: Array<{ key: keyof TerminalAnchor; label: string; min: number; max
   { key: "metersPerUnit", label: "m / unit", min: 10, max: 120, step: 0.5 },
 ];
 
+interface CalibrateOverlayProps {
+  onChange: () => void;
+  satellite: boolean;
+  onSatelliteChange: (enabled: boolean) => void;
+}
+
 /** Dev-only (?calibrate=1): sliders to line the zone polygons up with the quay, plus copy config. */
-export function CalibrateOverlay({ onChange }: { onChange: () => void }) {
+export function CalibrateOverlay({ onChange, satellite, onSatelliteChange }: CalibrateOverlayProps) {
   const [anchor, setAnchor] = useState(getActiveAnchor);
   const update = (key: keyof TerminalAnchor, value: number) => {
     const next = { ...anchor, [key]: value };
@@ -35,6 +41,10 @@ export function CalibrateOverlay({ onChange }: { onChange: () => void }) {
           />
         </label>
       ))}
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={satellite} onChange={(event) => onSatelliteChange(event.target.checked)} />
+        Citra satelit
+      </label>
       <button
         type="button"
         className="mt-1 w-full rounded-md bg-white/20 px-2 py-1 font-semibold"

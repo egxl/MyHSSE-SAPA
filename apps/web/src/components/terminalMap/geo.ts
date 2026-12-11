@@ -15,12 +15,12 @@ export interface TerminalAnchor {
   metersPerUnit: number;
 }
 
-/** Tanjung Priok container terminal. The bearing and scale are tuned once against the basemap (`?calibrate=1`). */
+/** JICT, Tanjung Priok. Visually fitted to the OpenStreetMap shoreline and Esri imagery on 2026-12-11. */
 export const DEFAULT_ANCHOR: TerminalAnchor = {
-  lng: 106.8868,
-  lat: -6.1058,
-  bearingDeg: 0,
-  metersPerUnit: 45,
+  lng: 106.89725,
+  lat: -6.100672,
+  bearingDeg: 2,
+  metersPerUnit: 42,
 };
 
 /** `"lng,lat,bearingDeg,metersPerUnit"` (the value of `VITE_TERMINAL_ANCHOR`); null when malformed. */
@@ -50,6 +50,50 @@ export function setActiveAnchor(anchor: TerminalAnchor): void {
 
 const METERS_PER_DEG_LAT = 110_574;
 const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
+
+type LngLat = readonly [lng: number, lat: number];
+
+export interface TerminalQuay {
+  start: LngLat;
+  end: LngLat;
+  /** Side of the water when looking from start to end. */
+  waterSide: "left" | "right";
+}
+
+export interface TerminalRectangle {
+  /** Usable distance in metres from the quay into the terminal. */
+  landDepth: number;
+}
+
+/** Align the dock edge with a straight quay and scale the plan to fit the land behind it. */
+export function fitAnchor(quay: TerminalQuay, rect: TerminalRectangle): TerminalAnchor {
+  const [startLng, startLat] = quay.start;
+  const [endLng, endLat] = quay.end;
+  const lng = (startLng + endLng) / 2;
+  const lat = (startLat + endLat) / 2;
+  const metersPerDegLng = METERS_PER_DEG_LNG_AT_EQUATOR * Math.cos(lat * Math.PI / 180);
+  const east = (endLng - startLng) * metersPerDegLng;
+  const north = (endLat - startLat) * METERS_PER_DEG_LAT;
+  const quayLength = Math.hypot(east, north);
+  if (!Number.isFinite(quayLength) || quayLength <= 0 || !Number.isFinite(rect.landDepth) || rect.landDepth <= 0) {
+    throw new RangeError("The quay length and land depth must be finite and positive.");
+  }
+
+  const zones = Object.values(ZONE_LAYOUT);
+  const west = Math.min(...zones.map(({ x, w }) => x - w / 2));
+  const eastEdge = Math.max(...zones.map(({ x, w }) => x + w / 2));
+  const dockEdge = Math.min(...zones.filter(({ kind }) => kind === "dock").map(({ z, d }) => z - d / 2));
+  const landEdge = Math.max(...zones.map(({ z, d }) => z + d / 2));
+  const metersPerUnit = Math.min(quayLength / (eastEdge - west), rect.landDepth / (landEdge - dockEdge));
+  const direction = quay.waterSide === "left" ? 1 : -1;
+  const bearingDeg = Math.atan2(-north * direction, east * direction) * 180 / Math.PI;
+
+  // Offset the origin from the quay midpoint so the layout's outer dock edge lies on the waterline.
+  const [originLng, originLat] = worldToLngLat(-(west + eastEdge) / 2, -dockEdge, {
+    lng, lat, bearingDeg, metersPerUnit,
+  });
+  return { lng: originLng, lat: originLat, bearingDeg, metersPerUnit };
+}
 
 /** World point (x east, z towards land) to [lng, lat]. */
 export function worldToLngLat(x: number, z: number, anchor: TerminalAnchor = activeAnchor): [number, number] {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ANCHOR,
+  fitAnchor,
   formatAnchor,
   layoutBounds,
   layoutToGeoJSON,
@@ -43,7 +44,7 @@ describe("layoutToGeoJSON", () => {
     const east = worldToLngLat(10, 0, { ...DEFAULT_ANCHOR, bearingDeg: 0 });
     const eastX2 = worldToLngLat(10, 0, { ...DEFAULT_ANCHOR, bearingDeg: 0, metersPerUnit: DEFAULT_ANCHOR.metersPerUnit * 2 });
     expect(eastX2[0] - DEFAULT_ANCHOR.lng).toBeCloseTo(2 * (east[0] - DEFAULT_ANCHOR.lng), 9);
-    // A clockwise 90° turn sends "east" to "south".
+    // A clockwise 90Â° turn sends "east" to "south".
     const turned = worldToLngLat(10, 0, { ...DEFAULT_ANCHOR, bearingDeg: 90 });
     expect(turned[1]).toBeLessThan(DEFAULT_ANCHOR.lat);
     expect(turned[0]).toBeCloseTo(DEFAULT_ANCHOR.lng, 6);
@@ -92,5 +93,36 @@ describe("anchor config", () => {
     expect(e).toBeGreaterThan(DEFAULT_ANCHOR.lng);
     expect(s).toBeLessThan(DEFAULT_ANCHOR.lat);
     expect(n).toBeGreaterThan(DEFAULT_ANCHOR.lat);
+  });
+});
+
+describe("fitAnchor", () => {
+  const eastWest = { start: [0, 0], end: [0.01, 0], waterSide: "left" } as const;
+
+  it("faces north along an east-west quay", () => {
+    const anchor = fitAnchor(eastWest, { landDepth: 500 });
+    expect(anchor.bearingDeg).toBeCloseTo(0);
+    expect(anchor.lat).toBeLessThan(0);
+  });
+
+  it("faces east along a north-south quay", () => {
+    const anchor = fitAnchor({
+      start: [0, 0], end: [0, 0.01], waterSide: "right",
+    }, { landDepth: 500 });
+    expect(anchor.bearingDeg).toBeCloseTo(90);
+    expect(anchor.lng).toBeLessThan(0);
+  });
+
+  it("limits scale by the shorter of the available length and depth", () => {
+    expect(fitAnchor(eastWest, { landDepth: 100 }).metersPerUnit).toBeCloseTo(100 / 16.1);
+    expect(fitAnchor(eastWest, { landDepth: 2000 }).metersPerUnit).toBeCloseTo(1113.2 / 20);
+  });
+
+  it("centres the outer dock edge on the quay within one metre", () => {
+    const quay = { start: [106.9, -6.11], end: [106.9, -6.1], waterSide: "right" } as const;
+    const anchor = fitAnchor(quay, { landDepth: 500 });
+    const [lng, lat] = worldToLngLat(0, -8.3, anchor);
+    expect(Math.abs(lng - 106.9) * 111320).toBeLessThan(1);
+    expect(Math.abs(lat - (-6.105)) * 110574).toBeLessThan(1);
   });
 });

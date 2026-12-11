@@ -35,6 +35,7 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
   const mapRef = useRef<MapRef>(null);
   const basemap = useBasemapStyle(palette);
   const calibrate = import.meta.env.DEV && new URLSearchParams(window.location.search).get("calibrate") === "1";
+  const [satellite, setSatellite] = useState(false);
   const [anchorVersion, setAnchorVersion] = useState(0);
   // The map mounts lazily: a zone selected before it exists (demo ?focus=) is flown to on load.
   const [mapReady, setMapReady] = useState(false);
@@ -150,7 +151,7 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
 
   return (
     <>
-    {calibrate && <CalibrateOverlay onChange={() => setAnchorVersion((value) => value + 1)} />}
+    {calibrate && <CalibrateOverlay onChange={() => setAnchorVersion((value) => value + 1)} satellite={satellite} onSatelliteChange={setSatellite} />}
     <MapGL
       ref={mapRef}
       mapStyle={basemap.mapStyle}
@@ -167,6 +168,18 @@ export default function GeoTerminalMap({ zones, reports = [], orbit = false, sel
       style={{ position: "absolute", inset: 0 }}
       maxPitch={60}
     >
+      {calibrate && satellite && (
+        <Source
+          id="calibration-imagery"
+          type="raster"
+          tiles={["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"]}
+          tileSize={256}
+          maxzoom={19}
+          attribution="Imagery © Esri and contributors"
+        >
+          <Layer id="calibration-imagery" type="raster" beforeId="zones-fill" />
+        </Source>
+      )}
       <Source id="zones" type="geojson" data={geojson}>
         <Layer {...fill} />
         <Layer {...outline} />
