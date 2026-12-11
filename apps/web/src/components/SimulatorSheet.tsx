@@ -1,3 +1,4 @@
+import { MiniMap } from "./terminalMap/LazyMiniMap";
 import { useEffect, useRef } from "react";
 import { Drawer } from "vaul";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -343,6 +344,7 @@ export function SimulatorSheet({
               onChange={setZoneId}
               disabled={!zones?.length || zoneExit.isPending}
             />
+            <MiniMap height={120} pickable />
             <label className="flex min-h-11 items-center justify-between gap-3 rounded-[10px] bg-[var(--fill)] px-3.5 type-subhead font-medium">
               Sedang berjalan/berkendara
               <input

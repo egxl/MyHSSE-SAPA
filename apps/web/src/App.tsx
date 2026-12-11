@@ -1,5 +1,10 @@
 ﻿import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { useScenarioParam } from "./demo/useScenarioParam";
+import { EmbedBridge } from "./components/demo/EmbedBridge";
+import { DemoKeyPrompt } from "./components/demo/DemoKeyPrompt";
+import { GuestSessionGuard } from "./components/demo/GuestSessionGuard";
+import { JoinPage } from "./pages/JoinPage";
 import { BerandaPage } from "./pages/BerandaPage";
 import { BlockedAppealPage } from "./pages/BlockedAppealPage";
 import { F1RegistrationPage } from "./pages/F1RegistrationPage";
@@ -14,6 +19,7 @@ import { WorkerShell } from "./shells/WorkerShell";
 
 // The dashboard (and its 3D map chunk) is laptop-only: keep it out of the phone bundle.
 const DashboardShell = lazy(() => import("./shells/DashboardShell").then((m) => ({ default: m.DashboardShell })));
+const DemoStagePage = lazy(() => import("./pages/DemoStagePage").then((m) => ({ default: m.DemoStagePage })));
 const DashboardGateQueuePage = lazy(() =>
   import("./pages/DashboardGateQueuePage").then((m) => ({ default: m.DashboardGateQueuePage })),
 );
@@ -27,9 +33,15 @@ function RouteLoading() {
 }
 
 export function App() {
+  useScenarioParam();
   return (
+    <>
+    <DemoKeyPrompt />
+    <EmbedBridge />
+    <GuestSessionGuard />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/join" element={<JoinPage />} />
 
       <Route element={<WorkerShell />}>
         <Route path="/f1" element={<F1RegistrationPage />} />
@@ -65,8 +77,18 @@ export function App() {
         />
       </Route>
 
+      <Route
+        path="/demo"
+        element={
+          <Suspense fallback={<RouteLoading />}>
+            <DemoStagePage />
+          </Suspense>
+        }
+      />
+
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
+    </>
   );
 }

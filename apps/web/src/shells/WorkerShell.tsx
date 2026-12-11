@@ -22,6 +22,7 @@ import {
   useZones,
   type PublicUser,
 } from "../lib/api";
+import { isEmbedded } from "../lib/demoIdentity";
 import { useOfflineQueueSync } from "../lib/offlineQueue";
 import { MotionLockOverlay } from "../components/MotionLockOverlay";
 import { SimulatorSheet } from "../components/SimulatorSheet";
@@ -150,7 +151,7 @@ export function WorkerShell({
           <div className="flex items-center gap-2 shrink-0">
             <StatusLabel status={accessStatus} compact />
             <ThemeToggle />
-            {IS_DEMO_SIM_ENABLED ? (
+            {IS_DEMO_SIM_ENABLED && !isEmbedded() ? (
               <>
                 <button
                   type="button"
@@ -333,7 +334,7 @@ export function WorkerShell({
         {headsetBanner}
       </MotionLockOverlay>
 
-      {IS_DEMO_SIM_ENABLED ? (
+      {IS_DEMO_SIM_ENABLED && !isEmbedded() ? (
         <SimulatorSheet
           open={simOpen}
           onOpenChange={setSimOpen}

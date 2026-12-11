@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { DashboardOverviewResponse } from "../lib/api";
 import { formatK3Time } from "../pages/InfoK3Page";
 import { GlassCard, SegmentedControl } from "../ui/primitives";
+import { REPORT_QUEUE_QUERY_KEY, type ReportQueueGroup } from "./DashboardReportQueuePanel";
+import { apiFetch } from "../lib/api";
 import { fetchActiveStopWork, STOP_WORK_ACTIVE_QUERY_KEY } from "./DashboardStopWorkBanner";
+import { LazyGeoMap } from "./terminalMap/LazyGeoMap";
 import { TerminalMap } from "./terminalMap/TerminalMap";
 import {
   buildMapZones,
@@ -99,8 +103,42 @@ interface HeatmapPanelProps {
 export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps) {
   const [mode, setMode] = useState<HeatmapMode>("density");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 3D | Peta, kept in the URL (?view=map) so scenario links and the demo script can pick it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = searchParams.get("view") === "map" ? "map" : "3d";
+  const setView = (next: "3d" | "map") =>
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === "map") params.set("view", "map");
+        else params.delete("view");
+        return params;
+      },
+      { replace: true },
+    );
   const stopWorkQuery = useQuery({ queryKey: STOP_WORK_ACTIVE_QUERY_KEY, queryFn: fetchActiveStopWork });
   const events = useMemo(() => stopWorkQuery.data?.events ?? [], [stopWorkQuery.data]);
+
+  // Pending hazard reports become pins on the real map (same query the queue panel polls).
+  const reportQueue = useQuery({
+    queryKey: REPORT_QUEUE_QUERY_KEY,
+    queryFn: () => apiFetch<{ items: ReportQueueGroup[] }>("/api/reports/queue"),
+    refetchInterval: 2500,
+    enabled: view === "map",
+  });
+  const reportPins = useMemo(
+    () =>
+      (reportQueue.data?.items ?? [])
+        .filter((group) => group.status === "pending")
+        .map((group) => ({ id: group.id, zoneId: group.zoneId, label: group.description })),
+    [reportQueue.data],
+  );
+  const orbit = searchParams.get("orbit") === "1";
+  // ?focus=<zoneId> (demo script) selects a zone so the map centres on it.
+  const focusParam = searchParams.get("focus");
+  useEffect(() => {
+    if (focusParam) setSelectedId(focusParam);
+  }, [focusParam]);
 
   const stopWorkByZone = useMemo(() => {
     const byZone = new Map<string, "active" | "cleared">();
@@ -136,6 +174,15 @@ export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps)
             <p className="type-footnote text-[var(--text-secondary)]">Heat map zona · klik zona untuk detail</p>
           </div>
           <SegmentedControl
+            ariaLabel="Tampilan peta"
+            value={view}
+            onChange={(val) => setView(val as "3d" | "map")}
+            items={[
+              { value: "3d", label: "3D" },
+              { value: "map", label: "Peta" },
+            ]}
+          />
+          <SegmentedControl
             ariaLabel="Mode heat map"
             value={mode}
             onChange={(val) => setMode(val as HeatmapMode)}
@@ -146,7 +193,11 @@ export function DashboardHeatmapPanel({ zones, dangerZones }: HeatmapPanelProps)
         {zones && zones.length > 0 ? (
           <>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-              <TerminalMap zones={mapZones} selectedId={selectedId} onSelect={toggleZone} />
+              {view === "map" ? (
+                <LazyGeoMap zones={mapZones} reports={reportPins} orbit={orbit} selectedId={selectedId} onSelect={toggleZone} />
+              ) : (
+                <TerminalMap zones={mapZones} selectedId={selectedId} onSelect={toggleZone} />
+              )}
               <aside aria-label="Detail zona" className="flex flex-col gap-4 rounded-2xl bg-[var(--fill)] p-4">
                 <div aria-live="polite" className="min-h-0 flex-1 space-y-3">
                   {selected && selectedRaw ? (

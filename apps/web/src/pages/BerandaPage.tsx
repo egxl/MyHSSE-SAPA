@@ -1,6 +1,7 @@
 import { DEFAULT_CALIBRATION } from "@sapa/shared";
 import { AlertTriangle, CheckCircle2, CloudSun, FileWarning, MapPin } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { MiniMap } from "../components/terminalMap/LazyMiniMap";
 import { useCurrentUser, useMyPoints, useSimState, useWeatherInfoK3, useZones, type PointsMeResponse } from "../lib/api";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -322,6 +323,9 @@ export function BerandaPage() {
             </div>
           )}
         </GlassCard>
+        <div className="mt-3">
+          <MiniMap />
+        </div>
       </div>
 
       {data && <TodayMissions missions={data.todayMissions} inductionPoints={inductionPoints} />}

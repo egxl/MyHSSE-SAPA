@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { authRoutes } from "./routes/auth";
 import { configRoutes } from "./routes/config";
 import { dashboardRoutes } from "./routes/dashboard";
+import { demoRoutes } from "./routes/demo";
 import { inductionRoutes } from "./routes/induction";
 import { pointsRoutes } from "./routes/points";
 import { reportRoutes } from "./routes/reports";
@@ -18,6 +19,8 @@ export type Env = {
   SESSION_SECRET: string;
   ENABLE_DEMO_SIM: string;
   BMKG_FORECAST_URL?: string;
+  /** When set, sim + demo-switch + X-Demo-As require a matching X-Demo-Key header. */
+  DEMO_PRESENTER_KEY?: string;
 };
 
 export function getSessionSecret(
@@ -39,6 +42,7 @@ app.get("/api/health", (c) => c.json({ ok: true, app: APP_NAME }));
 app.route("/api/auth", authRoutes);
 app.route("/api/config", configRoutes);
 app.route("/api/dashboard", dashboardRoutes);
+app.route("/api/demo", demoRoutes);
 app.route("/api/induction", inductionRoutes);
 app.route("/api/points", pointsRoutes);
 app.route("/api/reports", reportRoutes);

@@ -14,6 +14,8 @@ import type {
   UserRole,
   WeatherTemplateKey,
 } from "@sapa/shared";
+import { getDemoAs } from "./demoIdentity";
+import { broadcastChanged, shouldBroadcast } from "./demoSync";
 
 /**
  * Enables the demo simulator UI in local Vite dev or when `VITE_ENABLE_DEMO_SIM="true"`.
@@ -50,11 +52,41 @@ export class ApiError extends Error {
   }
 }
 
+const DEMO_KEY_STORAGE_KEY = "sapa-demo-key";
+export const DEMO_KEY_REQUIRED_EVENT = "sapa:demo-key-required";
+
+export function getDemoKey(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(DEMO_KEY_STORAGE_KEY);
+    return stored && stored.trim() ? stored.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setDemoKey(key: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = key.trim();
+  if (trimmed) window.localStorage.setItem(DEMO_KEY_STORAGE_KEY, trimmed);
+  else window.localStorage.removeItem(DEMO_KEY_STORAGE_KEY);
+}
+
 /**
  * Typed JSON fetch wrapper targeting same-origin `/api/*` endpoints with session cookies.
+ * Adds the presenter key (`X-Demo-Key`) when one is saved, and the per-iframe identity override
+ * (`X-Demo-As`) when this page runs as a demo pane.
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
+  const demoKey = getDemoKey();
+  if (demoKey && !headers.has("X-Demo-Key")) {
+    headers.set("X-Demo-Key", demoKey);
+  }
+  const demoAs = getDemoAs();
+  if (demoAs && !headers.has("X-Demo-As")) {
+    headers.set("X-Demo-As", demoAs);
+  }
   const hasBody = init.body !== undefined && init.body !== null;
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
 
@@ -87,8 +119,14 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         : `HTTP_${response.status}`;
     const message =
       errRecord && typeof errRecord.message === "string" ? errRecord.message : code;
+    if (code === "DEMO_KEY_REQUIRED" && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(DEMO_KEY_REQUIRED_EVENT));
+    }
     throw new ApiError(response.status, code, message, parsed);
   }
+
+  const changed = shouldBroadcast(path, init.method, true);
+  if (changed) broadcastChanged({ reset: changed.reset });
 
   return parsed as T;
 }
@@ -313,7 +351,7 @@ export function useDemoReset() {
   });
 }
 
-const DEMO_RESET_EVENT = "sapa:demo-reset";
+export const DEMO_RESET_EVENT = "sapa:demo-reset";
 
 /**
  * Counter that increases after every successful demo reset, from any button that triggers it.

@@ -7,7 +7,9 @@ import "@fontsource-variable/instrument-sans";
 import "./ui/tokens.css";
 import { applySavedTheme } from "./ui/primitives";
 import { App } from "./App";
+import { initDemoIdentity } from "./lib/demoIdentity";
 
+initDemoIdentity(window.location.search);
 applySavedTheme();
 
 const queryClient = new QueryClient({
