@@ -12,7 +12,7 @@ export default defineConfig({
       includeAssets: ["favicon-32x32.png", "apple-touch-icon.png"],
       workbox: {
         // The map is lazy and heavy: keep MapLibre and its chunks out of the install precache.
-        globIgnores: ["**/GeoTerminalMap-*", "**/GeoMiniMap-*", "**/maplibre*", "**/geo-*.css"],
+        globIgnores: ["**/GeoTerminalMap-*", "**/GeoMiniMap-*", "**/maplibre*", "**/geo-*.{js,css}"],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.hostname === "tiles.openfreemap.org",
