@@ -17,6 +17,7 @@ import {
   type PublicUser,
 } from "../lib/api";
 import { AppleButton, GlassCard, SectionHeader, StatusLabel, ThemeToggle } from "../ui/primitives";
+import { QrShareCard } from "../components/QrShareCard";
 
 const DEMO_LOGIN_ACCOUNTS: Array<{
   myhsseId: string;
@@ -89,27 +90,33 @@ export function LoginPage() {
       style={{ backgroundColor: "var(--bg-canvas)", color: "var(--text-primary)" }}
     >
       {/* Haris Illahi, Unsplash: https://unsplash.com/photos/ip0yX8W1veE */}
-      <picture className="block h-[32svh] w-full overflow-hidden lg:h-dvh lg:sticky lg:top-0">
-        <source
-          type="image/avif"
-          srcSet={`${hero640Avif} 640w, ${hero1120Avif} 1120w`}
-          sizes="(min-width: 1024px) 50vw, 100vw"
-        />
-        <source
-          type="image/webp"
-          srcSet={`${hero640Webp} 640w, ${hero1120Webp} 1120w`}
-          sizes="(min-width: 1024px) 50vw, 100vw"
-        />
-        <img
-          src={hero1120Webp}
-          width={1120}
-          height={630}
-          alt=""
-          fetchPriority="high"
-          decoding="async"
-          className="hero-photo h-full w-full object-cover object-[45%_55%]"
-        />
-      </picture>
+      <div className="relative h-[32svh] w-full overflow-hidden lg:h-dvh lg:sticky lg:top-0">
+        <picture className="block h-full w-full">
+          <source
+            type="image/avif"
+            srcSet={`${hero640Avif} 640w, ${hero1120Avif} 1120w`}
+            sizes="(min-width: 1024px) 50vw, 100vw"
+          />
+          <source
+            type="image/webp"
+            srcSet={`${hero640Webp} 640w, ${hero1120Webp} 1120w`}
+            sizes="(min-width: 1024px) 50vw, 100vw"
+          />
+          <img
+            src={hero1120Webp}
+            width={1120}
+            height={630}
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            className="hero-photo h-full w-full object-cover object-[45%_55%]"
+          />
+        </picture>
+
+        <div className="hidden lg:block lg:absolute lg:inset-x-6 lg:bottom-6 lg:max-w-md z-10">
+          <QrShareCard className="shadow-xl ring-1 ring-black/5" />
+        </div>
+      </div>
 
       <div className="mx-auto w-full max-w-md px-4 py-6 lg:flex lg:flex-col lg:justify-center lg:px-10 lg:py-10">
         <div className="space-y-6">
@@ -274,6 +281,10 @@ export function LoginPage() {
               ) : null}
             </div>
           ) : null}
+
+          <div className="lg:hidden">
+            <QrShareCard />
+          </div>
         </div>
       </div>
     </div>
